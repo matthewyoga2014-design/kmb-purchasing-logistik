@@ -504,7 +504,7 @@ async function uploadPhotos(input,label){if(!input||!input.files?.length)return[
   if(S.assets){try{const r=await S.assets.upload(await shrink(f));if(S.mcp&&driveRoot())toast(f.name+' disimpan sementara di penyimpanan halaman','err');return r.id}catch(e){toast('Foto '+f.name+' gagal diunggah','err');return null}}
   if(!(S.mcp&&driveRoot()))toast('Upload foto tidak tersedia untuk akses Anda','err');return null};
  let k=0;const worker=async()=>{while(k<files.length){const i=k++;out[i]=await one(files[i],i+1);done++;prog()}};
- await Promise.all([worker(),worker(),worker()]);if(btn)btn.textContent='Menyimpan…';return out.filter(Boolean)}
+ if(files.length){out[0]=await one(files[0],1);done++;prog();k=1}/* foto pertama dulu: folder dibuat sekali, tidak dobel */await Promise.all([worker(),worker(),worker()]);if(btn)btn.textContent='Menyimpan…';return out.filter(Boolean)}
 function archiveExcel(file){if(file&&S.assets?.signedUrl){S.assets.upload(file,['Arsip Upload Excel']).then(()=>toast('Salinan '+file.name+' diarsipkan di Google Drive')).catch(e=>toast('Arsip Excel ke Drive gagal: '+(e.message||e),'err'));return}if(!S.mcp||!driveRoot()||!file)return;driveUpload(file,today()+'_'+file.name,'Arsip Upload Excel').then(()=>toast('Salinan '+file.name+' diarsipkan di Google Drive')).catch(e=>toast('Arsip Excel ke Drive gagal: '+mcpMsg(e),'err'))}
 const isGd=id=>String(id).startsWith('gd:');
 const gdId=id=>String(id).slice(3);
