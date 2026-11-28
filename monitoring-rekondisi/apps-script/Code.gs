@@ -26,7 +26,7 @@ var COLS = ['jobsites', 'units', 'tf', 'updates', 'issues', 'mols', 'categories'
 var MAX_BYTES = 20 * 1024 * 1024;
 
 function doGet() {
-  return out_({ ok: true, app: 'rekondisi', guestAccess: false, version: '20261129-foto', time: new Date().toISOString() });
+  return out_({ ok: true, app: 'rekondisi', guestAccess: false, version: '20261129-foto2', time: new Date().toISOString() });
 }
 
 function doPost(e) {
@@ -90,7 +90,7 @@ function doPost(e) {
     if (op === 'upload') {
       var bytes = Utilities.base64Decode(req.b64 || '');
       if (bytes.length > MAX_BYTES) throw new Error('Berkas lebih dari 20 MB');
-      var folder = pathFolder_(req.dirs || []);
+      var folder = LockService.getScriptLock().tryLock(20000) ? (function () { try { return pathFolder_(req.dirs || []); } finally { LockService.getScriptLock().releaseLock(); } })() : pathFolder_(req.dirs || []);
       try { shareUnitFolder_(String((req.dirs || [])[0] || '')); } catch (e) {}
       var file = folder.createFile(Utilities.newBlob(bytes, req.mime || 'application/octet-stream', req.name || 'berkas'));
       file.setDescription('Diunggah lewat Web Monitoring Rekondisi oleh ' + who.email);
@@ -265,9 +265,22 @@ function shareUnitFolder_(code) {
   var f = child_(child_(root_(), FILES_NAME), code.replace(/[\\/]+/g, '-').slice(0, 120));
   for (var e2 in cfg) if (cfg[e2] && cfg[e2].indexOf(js) >= 0) addViewer_(f, e2);
 }
+function mergeDup_(parent) {
+  var seen = {}, it = parent.getFolders(), n = 0;
+  while (it.hasNext()) {
+    var f = it.next(), k = f.getName();
+    if (!seen[k]) { seen[k] = f; continue; }
+    var keep = seen[k], fi = f.getFiles(); while (fi.hasNext()) { fi.next().moveTo(keep); n++; }
+    var fo = f.getFolders(); while (fo.hasNext()) { fo.next().moveTo(keep); n++; }
+    f.setTrashed(true);
+  }
+  for (var k2 in seen) n += mergeDup_(seen[k2]);
+  return n;
+}
 function driveShare_(members) {
   var docs = child_(root_(), FILES_NAME), old = shareCfg_(), cfg = {}, out = { ok: true, shared: [], failed: [] };
   members.forEach(function (m) { var em = String(m.email || '').trim().toLowerCase(); if (em && em !== OWNER) cfg[em] = m.js && m.js.length ? m.js : null; });
+  try { out.merged = mergeDup_(docs); } catch (e) { out.mergeError = String(e); }
   var units = readState_().data.units || {}, folders = {};
   var it = docs.getFolders(); while (it.hasNext()) { var f = it.next(); folders[f.getName()] = f; }
   var jsOf = {}; for (var k in units) jsOf[String(units[k].code || '')] = units[k].jobsiteId || '';
