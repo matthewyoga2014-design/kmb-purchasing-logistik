@@ -26,7 +26,7 @@ var COLS = ['jobsites', 'units', 'tf', 'updates', 'issues', 'mols', 'categories'
 var MAX_BYTES = 20 * 1024 * 1024;
 
 function doGet() {
-  return out_({ ok: true, app: 'rekondisi', guestAccess: false, version: '20261128-project', time: new Date().toISOString() });
+  return out_({ ok: true, app: 'rekondisi', guestAccess: false, version: '20261129-foto', time: new Date().toISOString() });
 }
 
 function doPost(e) {
@@ -55,6 +55,11 @@ function doPost(e) {
       if (!isInside_(f)) throw new Error('Berkas bukan milik Web Monitoring Rekondisi');
       var blob = f.getBlob();
       return out_({ ok: true, name: f.getName(), mime: blob.getContentType(), b64: Utilities.base64Encode(blob.getBytes()) });
+    }
+
+    if (op === 'driveShare') {
+      if (role !== 'owner') throw new Error('Hanya Pemilik');
+      return out_(driveShare_(req.members || []));
     }
 
     if (op === 'roles') {
@@ -86,6 +91,7 @@ function doPost(e) {
       var bytes = Utilities.base64Decode(req.b64 || '');
       if (bytes.length > MAX_BYTES) throw new Error('Berkas lebih dari 20 MB');
       var folder = pathFolder_(req.dirs || []);
+      try { shareUnitFolder_(String((req.dirs || [])[0] || '')); } catch (e) {}
       var file = folder.createFile(Utilities.newBlob(bytes, req.mime || 'application/octet-stream', req.name || 'berkas'));
       file.setDescription('Diunggah lewat Web Monitoring Rekondisi oleh ' + who.email);
       return out_({ ok: true, id: file.getId(), size: bytes.length, mime: file.getMimeType(), url: file.getUrl() });
@@ -238,6 +244,48 @@ function sbRole_(token) {
   } catch (e) {}
   cache.put(key, v, 300);
   return v;
+}
+
+/* ---------- Bagikan foto ke Editor / Pelihat (lihat saja) ----------
+   Anggota 'semua project' -> folder Dokumentasi; anggota per project -> folder unit di project-nya. */
+function shareCfg_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('shareCfg') || '{}'); } catch (e) { return {}; } }
+function unitJs_(code) {
+  var st = readState_(), u = st.data.units || {};
+  for (var k in u) if (String(u[k].code || '') === code) return u[k].jobsiteId || '';
+  return '';
+}
+function addViewer_(f, email) { try { var v = f.getViewers().map(function (x) { return x.getEmail().toLowerCase(); }); if (v.indexOf(email) < 0) f.addViewer(email); return true; } catch (e) { return false; } }
+function delViewer_(f, email) { try { f.removeViewer(email); } catch (e) {} }
+function shareUnitFolder_(code) {
+  if (!code) return;
+  var cfg = shareCfg_(), js = null, any = false;
+  for (var em in cfg) if (cfg[em] && cfg[em].length) { any = true; break; }
+  if (!any) return;
+  js = unitJs_(code);
+  var f = child_(child_(root_(), FILES_NAME), code.replace(/[\\/]+/g, '-').slice(0, 120));
+  for (var e2 in cfg) if (cfg[e2] && cfg[e2].indexOf(js) >= 0) addViewer_(f, e2);
+}
+function driveShare_(members) {
+  var docs = child_(root_(), FILES_NAME), old = shareCfg_(), cfg = {}, out = { ok: true, shared: [], failed: [] };
+  members.forEach(function (m) { var em = String(m.email || '').trim().toLowerCase(); if (em && em !== OWNER) cfg[em] = m.js && m.js.length ? m.js : null; });
+  var units = readState_().data.units || {}, folders = {};
+  var it = docs.getFolders(); while (it.hasNext()) { var f = it.next(); folders[f.getName()] = f; }
+  var jsOf = {}; for (var k in units) jsOf[String(units[k].code || '')] = units[k].jobsiteId || '';
+  // cabut yang dihapus / berubah
+  for (var oe in old) {
+    if (!(oe in cfg) || JSON.stringify(old[oe]) !== JSON.stringify(cfg[oe])) {
+      if (old[oe] === null || !(oe in cfg) || cfg[oe] !== null) delViewer_(docs, oe);
+      if (old[oe]) for (var n in folders) if (old[oe].indexOf(jsOf[n]) >= 0 && !(cfg[oe] && cfg[oe].indexOf(jsOf[n]) >= 0)) delViewer_(folders[n], oe);
+    }
+  }
+  for (var em in cfg) {
+    var ok = true;
+    if (cfg[em] === null) ok = addViewer_(docs, em);
+    else for (var n2 in folders) if (cfg[em].indexOf(jsOf[n2]) >= 0) ok = addViewer_(folders[n2], em) && ok;
+    (ok ? out.shared : out.failed).push(em);
+  }
+  PropertiesService.getScriptProperties().setProperty('shareCfg', JSON.stringify(cfg));
+  return out;
 }
 
 /* ---------- Drive ---------- */
