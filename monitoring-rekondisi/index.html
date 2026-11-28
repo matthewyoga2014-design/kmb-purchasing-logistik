@@ -367,7 +367,7 @@ const urlCache={};
 const canW=()=>!!WHO&&(WHO.role==="owner"||WHO.role==="editor");
 const API={
   db:{collection:c=>query(c,{})},
-  user:{isOwner:async()=>WHO?.role==="owner",role:async()=>WHO?.role||"",perms:async()=>{const r=await SB.from("kta_app_perms").select("perms").eq("app_id","rekondisi").maybeSingle();return(r.data&&r.data.perms)||{}},setPerms:async p=>{const{error}=await SB.from("kta_app_perms").upsert({app_id:"rekondisi",perms:p,updated_at:new Date().toISOString(),updated_by:WHO?.email||""},{onConflict:"app_id"});if(error)throw new Error(error.message)},hub:"../#akses:rekondisi",members:async()=>{const r=await SB.rpc("kta_members",{p_app:"rekondisi"});if(r.error)throw new Error(r.error.message);return r.data||[]},canEdit:async()=>canW(),can:async n=>n==="data.write"?canW():null,id:async()=>WHO?.email||null,me:async()=>({name:WHO?.email||""}),
+  user:{isOwner:async()=>WHO?.role==="owner",role:async()=>WHO?.role||"",perms:async()=>{const r=await SB.from("kta_app_perms").select("perms").eq("app_id","rekondisi").maybeSingle();return(r.data&&r.data.perms)||{}},setPerms:async p=>{const{error}=await SB.from("kta_app_perms").upsert({app_id:"rekondisi",perms:p,updated_at:new Date().toISOString(),updated_by:WHO?.email||""},{onConflict:"app_id"});if(error)throw new Error(error.message)},hub:"../#akses:rekondisi",driveShare:async m=>call("driveShare",{members:m}),members:async()=>{const r=await SB.rpc("kta_members",{p_app:"rekondisi"});if(r.error)throw new Error(r.error.message);return r.data||[]},canEdit:async()=>canW(),can:async n=>n==="data.write"?canW():null,id:async()=>WHO?.email||null,me:async()=>({name:WHO?.email||""}),
     profiles:async ids=>Object.fromEntries(ids.map(i=>[i,{name:i}])),search:async()=>[],
     addAccess:async(email,role)=>call("setRole",{email,role}),listAccess:async()=>(await call("roles",{})).roles,
     signOut:async()=>{try{localStorage.removeItem(CK)}catch(_){}await SB.auth.signOut();location.reload()},
@@ -1565,6 +1565,8 @@ function vPengaturan(){const st=D.settings;const adm=can('admin');const rl=Objec
  ${S.user?.perms?accessCards():''}
  <div class="panel"><div class="ph"><h3>Backup data</h3>${adm&&permOf('excel','d')?`<button class="btn sm" data-a="backup">${ic('dl',15)} Backup data (JSON)</button>`:''}</div><div class="pb"><p class="cm" style="margin:0">Unduh salinan seluruh data. Log aktivitas ada di Beranda (Semua Jobsite).</p></div></div>`}
 
+async function syncShare(force){if(rk()!=='owner'||!S.user?.driveShare||!S.user?.members)return;try{const mem=(await S.user.members()).filter(m=>m.role!=='owner');const sc=(S.perms||{}).scope||{};const list=mem.map(m=>({email:String(m.email).toLowerCase(),js:Array.isArray(sc[String(m.email).toLowerCase()])?sc[String(m.email).toLowerCase()]:null})).sort((a,b)=>a.email.localeCompare(b.email));
+ const key='rk-share',sig=JSON.stringify(list);let prev='';try{prev=localStorage.getItem(key)||''}catch(e){}if(!force&&prev===sig)return;const r=await S.user.driveShare(list);try{localStorage.setItem(key,sig)}catch(e){}if(force||r?.failed?.length)toast(r?.failed?.length?'Foto belum bisa dibagikan ke: '+r.failed.join(', ')+' (pastikan email Google)':'Akses lihat foto di Google Drive diperbarui untuk '+list.length+' orang','err'.slice(0,r?.failed?.length?3:0))}catch(e){if(force)toast('Gagal membagikan folder foto: '+(e.message||e),'err')}}
 function projCard(){const js=(RAW.jobsites||D.jobsites).slice().sort((a,b)=>(a.order||0)-(b.order||0));const RL={editor:'Editor',viewer:'Pelihat'};
  if(S.members===undefined){S.members=null;S.user.members().then(m=>{S.members=m.filter(x=>x.role!=='owner');render()}).catch(e=>{S.members=[];S.memErr=e.message;render()})}
  const SC=(S.perms||{}).scope||{};const extra=Object.keys(SC).filter(em=>!(S.members||[]).some(m=>m.email.toLowerCase()===em)).map(em=>({email:em,role:''}));
@@ -1706,13 +1708,13 @@ const A={
   if(await guard(()=>upd('mols',m.id,{[k]:today(),...(molStatus(m)==='Open'&&!m.recvCheck?{status:'Continue'}:{}),updatedAt:new Date().toISOString()}))){log('Proses MOL',m.id,uName(m.unitId)+' '+m.material+' → '+MST[MST.indexOf(s)+1]);toast(m.material+' → '+MST[MST.indexOf(s)+1])}},
  jsform:d=>jsForm(d.id),unitform:d=>unitForm(d.id),tplform:d=>tplForm(d.id),
  assign:()=>{const v=$('#asJs')?.value??'';assignUnits(v)},
- photo:d=>{openModal('Dokumentasi',`${imgTag(d.id,'Dokumentasi','style="width:100%;border-radius:12px;min-height:120px;background:var(--soft)"')}${isGd(d.id)?`<p><a class="redlink" href="${gdUrl(d.id)}" target="_blank" rel="noopener">Buka di Google Drive ↗</a></p>`:''}`,null,true);hydrate()},
+ photo:d=>{if(isGd(d.id)){window.open(gdUrl(d.id),'_blank','noopener');return}openModal('Dokumentasi',`${imgTag(d.id,'Dokumentasi','style="width:100%;border-radius:12px;min-height:120px;background:var(--soft)"')}${isGd(d.id)?`<p><a class="redlink" href="${gdUrl(d.id)}" target="_blank" rel="noopener">Buka di Google Drive ↗</a></p>`:''}`,null,true);hydrate()},
  repxls:()=>{if(S.rep.type==='daily')return repDailyForms('xls');const r=buildRep();const t=REPS[S.rep.type];xlsxSave(t.replace(/\W+/g,'_')+'_'+S.rep.date+'.xlsx',[[t.slice(0,31),[[t],[(D.settings.project||'')+' · '+(S.rep.js==='all'?'Semua jobsite':jsName(S.rep.js))+' · '+(r.sub||'Per '+fd(S.rep.date))],[],r.cols,...r.rows],r.cols.map(c=>Math.max(10,Math.min(40,c.length+4)))]])},
  reppdf:()=>{if(S.rep.type==='daily')return repDailyForms('pdf');const r=buildRep();const t=REPS[S.rep.type];pdfSave(t.replace(/\W+/g,'_')+'_'+S.rep.date+'.pdf',t,(D.settings.project||'')+' · '+(S.rep.js==='all'?'Semua jobsite':jsName(S.rep.js))+' · '+(r.sub||'Per '+fd(S.rep.date)),r.cols,r.rows)},
  roledel:async d=>{if(await guard(async()=>{if(S.user?.addAccess)await S.user.addAccess(d.id,'none');await S.db.collection('roles').doc(d.id).delete()})){log('Cabut peran',d.id,'');toast('Peran dicabut')}},
  projadd:()=>{const em=($('#pjEm')?.value||'').trim().toLowerCase();if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em))return toast('Isi email yang valid','err');if(!(S.members||[]).some(m=>m.email.toLowerCase()===em))(S.members=S.members||[]).push({email:em,role:''});render()},
  projsave:async()=>{if(rk()!=='owner')return;const scope={};document.querySelectorAll('[data-pj]').forEach(tr=>{if(!tr.querySelector('[data-pall]').checked)scope[tr.dataset.pj]=[...tr.querySelectorAll('[data-pjs]:checked')].map(c=>c.dataset.pjs)});
-  try{const p={...(S.perms||{}),scope};await S.user.setPerms(p);S.perms=p;log('Ubah akses project',Object.keys(scope).length+' orang dibatasi','');toast('Akses project tersimpan')}catch(e){toast('Gagal menyimpan: '+e.message,'err')}},
+  try{const p={...(S.perms||{}),scope};await S.user.setPerms(p);S.perms=p;syncShare(true);log('Ubah akses project',Object.keys(scope).length+' orang dibatasi','');toast('Akses project tersimpan')}catch(e){toast('Gagal menyimpan: '+e.message,'err')}},
  saveall:async()=>{const b=$('#saveAll');if(!b||b.disabled)return;b.disabled=true;b.querySelector('span').textContent='Menyimpan…';
   try{if(Object.keys(S.mpend||{}).length)await A.molsave();await window.__rekonSync?.save();S.savedAt=new Date();toast('Semua perubahan tersimpan di Google Drive · '+S.savedAt.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}))}catch(e){toast('Gagal menyimpan: '+(e.message||e),'err')}finally{b.disabled=false;saveState()}},
  permsave:async()=>{if(rk()!=='owner')return;const perms={...(S.perms||{}),_v:2,editor:{},viewer:{}};document.querySelectorAll('[data-perm]').forEach(c=>{const[r,id,k]=c.dataset.perm.split('|');(perms[r][id]=perms[r][id]||{})[k]=c.disabled?true:c.checked});try{await S.user.setPerms(perms);S.perms=perms;log('Ubah izin menu','Editor & Pelihat','');toast('Izin menu tersimpan')}catch(e){toast('Gagal menyimpan izin: '+e.message,'err')}},
@@ -1755,7 +1757,7 @@ route();
  S.user=user;S.assets=assets;S.dl=dl;S.mcp=mcp;if(mcp){mcp.listTools().then(r=>{S.fileArgs=!!r?.fileArgs}).catch(()=>{})}
  if(user){try{S.owner=!!(await user.isOwner());S.editor=!!(await user.canEdit());const w=await user.can('data.write');S.writable=w==null?null:!!w;S.role=await user.role?.()||'';try{S.perms=await user.perms?.()||{}}catch(e){S.perms={}}S.uid=await user.id();if(S.uid){const me=await user.me();S.names[S.uid]=me?.name||''}}catch(e){}}
  if(!db){S.noDb=true;render();return}
- S.db=db;subscribe();if(!permOf(S.view,'v'))location.hash='#home';render();
+ S.db=db;subscribe();if(!permOf(S.view,'v'))location.hash='#home';render();setTimeout(()=>syncShare(false),4000);
 })();
 }
 </script>
