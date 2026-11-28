@@ -26,7 +26,7 @@ var COLS = ['jobsites', 'units', 'tf', 'updates', 'issues', 'mols', 'categories'
 var MAX_BYTES = 20 * 1024 * 1024;
 
 function doGet() {
-  return out_({ ok: true, app: 'rekondisi', guestAccess: false, version: '20261129-foto2', time: new Date().toISOString() });
+  return out_({ ok: true, app: 'rekondisi', guestAccess: false, version: '20261129-foto3', time: new Date().toISOString() });
 }
 
 function doPost(e) {
@@ -62,6 +62,14 @@ function doPost(e) {
       return out_(driveShare_(req.members || []));
     }
 
+    if (op === 'folderOf') {
+      var res = {};
+      (req.ids || []).slice(0, 50).forEach(function (id) {
+        try { var fl = DriveApp.getFileById(String(id)); if (!isInside_(fl)) return; var ps = fl.getParents(); if (ps.hasNext()) res[id] = ps.next().getId(); } catch (e) {}
+      });
+      return out_({ ok: true, folders: res });
+    }
+
     if (op === 'roles') {
       if (role !== 'owner') throw new Error('Hanya Pemilik');
       return out_({ ok: true, roles: roles_() });
@@ -94,7 +102,7 @@ function doPost(e) {
       try { shareUnitFolder_(String((req.dirs || [])[0] || '')); } catch (e) {}
       var file = folder.createFile(Utilities.newBlob(bytes, req.mime || 'application/octet-stream', req.name || 'berkas'));
       file.setDescription('Diunggah lewat Web Monitoring Rekondisi oleh ' + who.email);
-      return out_({ ok: true, id: file.getId(), size: bytes.length, mime: file.getMimeType(), url: file.getUrl() });
+      return out_({ ok: true, id: file.getId(), size: bytes.length, mime: file.getMimeType(), url: file.getUrl(), folder: folder.getId() });
     }
 
     if (op === 'trash') {
