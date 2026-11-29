@@ -26,7 +26,7 @@ var COLS = ['jobsites', 'units', 'tf', 'updates', 'issues', 'mols', 'categories'
 var MAX_BYTES = 20 * 1024 * 1024;
 
 function doGet() {
-  return out_({ ok: true, app: 'rekondisi', guestAccess: true, version: '20261129-guest', time: new Date().toISOString() });
+  return out_({ ok: true, app: 'rekondisi', guestAccess: true, version: '20261129-guest2', time: new Date().toISOString() });
 }
 
 function doPost(e) {
@@ -34,7 +34,7 @@ function doPost(e) {
     var req = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     var guest = req.share ? guestRole_(req.share) : null;
     var who = guest ? {email: guest.role + '-link@monitoring.local',id:'shared-link'} : auth_(req.token);
-    var role = guest ? 'viewer' : roleOf_(who.email, req.token); // link tanpa login selalu hanya-lihat
+    var role = guest ? (guest.role === 'editor' ? 'editor' : 'viewer') : roleOf_(who.email, req.token);
     if (role === 'none') return out_({ ok: false, code: 'forbidden', email: who.email, error: 'Akun ini belum didaftarkan Pemilik.' });
     var canWrite = role === 'owner' || role === 'editor';
     var op = req.op;
