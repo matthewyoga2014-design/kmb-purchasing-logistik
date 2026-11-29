@@ -26,7 +26,7 @@ var COLS = ['jobsites', 'units', 'tf', 'updates', 'issues', 'mols', 'categories'
 var MAX_BYTES = 20 * 1024 * 1024;
 
 function doGet() {
-  return out_({ ok: true, app: 'rekondisi', guestAccess: false, version: '20261129-tflock', time: new Date().toISOString() });
+  return out_({ ok: true, app: 'rekondisi', guestAccess: true, version: '20261129-guest', time: new Date().toISOString() });
 }
 
 function doPost(e) {
@@ -34,12 +34,12 @@ function doPost(e) {
     var req = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     var guest = req.share ? guestRole_(req.share) : null;
     var who = guest ? {email: guest.role + '-link@monitoring.local',id:'shared-link'} : auth_(req.token);
-    var role = guest ? guest.role : roleOf_(who.email, req.token);
+    var role = guest ? 'viewer' : roleOf_(who.email, req.token); // link tanpa login selalu hanya-lihat
     if (role === 'none') return out_({ ok: false, code: 'forbidden', email: who.email, error: 'Akun ini belum didaftarkan Pemilik.' });
     var canWrite = role === 'owner' || role === 'editor';
     var op = req.op;
     // akses per project (jobsite) yang dicentang Pemilik di Pengaturan
-    var scope = (role === 'owner' || guest) ? null : scope_(who.email, req.token);
+    var scope = guest ? (guest.scope && guest.scope.length ? guest.scope : null) : (role === 'owner' ? null : scope_(who.email, req.token));
 
     if (op === 'whoami') return out_({ ok: true, email: who.email, id: who.id, role: role });
 
@@ -255,14 +255,14 @@ function checkScope_(data, A, o) {
    sehingga pencabutan dan kedaluwarsa langsung berlaku. */
 function guestRole_(share) {
   if (!/^[a-f0-9]{48}$/.test(String(share||''))) throw new Error('Link berbagi tidak berlaku');
-  var res=UrlFetchApp.fetch(SUPABASE_URL+'/rest/v1/rpc/monitoring_guest_check',{
+  var res=UrlFetchApp.fetch(SUPABASE_URL+'/rest/v1/rpc/monitoring_guest_scope',{
     method:'post',contentType:'application/json',
     headers:{apikey:SUPABASE_KEY},
     payload:JSON.stringify({p_token:share}),muteHttpExceptions:true
   });
   if (res.getResponseCode()!==200) throw new Error('Gagal memeriksa hak akses link');
   var rows=JSON.parse(res.getContentText()||'[]');
-  for(var i=0;i<rows.length;i++)if(rows[i].app_id==='rekondisi')return {role:rows[i].access_role};
+  for(var i=0;i<rows.length;i++)if(rows[i].app_id==='rekondisi')return {role:rows[i].access_role,scope:rows[i].scope||null};
   throw new Error('Link Monitoring Rekondisi dicabut, kedaluwarsa, atau tidak dikenal');
 }
 
