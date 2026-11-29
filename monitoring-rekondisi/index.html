@@ -1765,6 +1765,12 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(!t
 document.addEventListener('input',e=>{const t=e.target;
  if(t.dataset.f!==undefined){S.f[t.dataset.f]=t.value;render()}
  else if(t.dataset.mf!==undefined){S.mf[t.dataset.mf]=t.value;render()}else if(t.dataset.isf!==undefined){S.isf[t.dataset.isf]=t.value;render()}else if(t.dataset.pf!==undefined){S.pf[t.dataset.pf]=t.value;render()}});
+/* Tanggal filter: jangan render ulang saat masih mengetik (tiap angka yang diketik memicu change → fokus hilang). Terapkan setelah selesai mengetik / keluar kolom / Enter. */
+(()=>{const isF=t=>t&&t.tagName==='INPUT'&&t.type==='date'&&!t.closest('form')&&['ld','uf','rep','gunit'].some(k=>t.dataset[k]!==undefined);let key=0,tm=null,pend=null;
+ const fire=()=>{clearTimeout(tm);tm=null;const t=pend;pend=null;if(t&&t.isConnected&&t.value&&t.dataset.applied!==t.value){t.dataset.applied=t.value;t.__go=1;t.dispatchEvent(new Event('change',{bubbles:true}));t.__go=0}};
+ document.addEventListener('keydown',e=>{if(!isF(e.target))return;if(e.key==='Enter'){if(pend)fire();return}key=Date.now()},true);
+ document.addEventListener('change',e=>{const t=e.target;if(!isF(t)||t.__go)return;if(!t.value){e.stopImmediatePropagation();return}if(Date.now()-key<1500){e.stopImmediatePropagation();pend=t;clearTimeout(tm);tm=setTimeout(fire,1500)}else t.dataset.applied=t.value},true);
+ document.addEventListener('focusout',e=>{if(isF(e.target)&&pend===e.target)fire()},true)})();
 document.addEventListener('change',e=>{const t=e.target;if(t.dataset.repmol!==undefined){S.rep.molOpen=t.checked;try{localStorage.setItem('rk-molopen',t.checked?'1':'0')}catch(x){}return}if(t.dataset.gunit!==undefined){S.gUnit=t.value;render();return}if(t.dataset.rep!==undefined){S.rep[t.dataset.rep]=t.value;if(t.dataset.rep==='js')S.rep.units=null;render()}else if(t.dataset.uf!==undefined){S.uf[t.dataset.uf]=t.value;render()}else if(t.dataset.molappr!==undefined){const m=molP(t.dataset.molappr);if(!m)return;const v=t.value;if(v==='Rejected'){t.value=apprOf(m);return molForm(m.id,null,{appr:'Rejected'})}
   const now=new Date().toISOString();molPend(m,{appr:v,apprBy:S.uid||'',apprAt:now,...(molStatus(m)==='Ditolak'&&v!=='Rejected'?{status:'Open',closeDate:''}:{}),statusHist:[...(m.statusHist||[]),{at:now,by:S.uid||'',status:'Approval: '+v}],updatedAt:now},'Approval '+v)}
  else if(t.dataset.moltoko!==undefined){const m=molP(t.dataset.moltoko);if(!m)return;const v=t.value.trim();const now=new Date().toISOString();const got=/diterima/i.test(v);
