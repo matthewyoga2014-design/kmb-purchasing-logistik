@@ -769,16 +769,18 @@ function shareAll() {
   modal(`${mh('Bagikan link menyeluruh', 'Satu link untuk beberapa web')}<div class="nb">Centang web yang boleh dibuka. Penerima cukup membuka <b>satu link</b>. Pilih mode tanpa login agar penerima dapat membuka semua web terpilih seperti Google Sheets.${own ? '' : ' Sebagai Editor, Anda hanya bisa membagikan link <b>Pelihat</b>.'}</div><form id="saForm" class="lf" novalidate>
     ${own ? '<label><input type="checkbox" id="saGuest" checked> <b>Link tanpa login (seperti Google Sheets)</b></label><div class="invite" id="saGuestInfo"><label for="saGuestEmail">Email Editor yang sudah didaftarkan (wajib untuk link Editor)</label><input type="email" id="saGuestEmail" placeholder="email.editor@perusahaan.com" autocomplete="email"><p class="small">Email ini digunakan untuk memeriksa proyek yang telah diberikan Pemilik. Link khusus menjadi kunci akses: penerima cukup membukanya tanpa login. Jangan teruskan ke orang lain.</p></div>' : ''}<div id="saEmailBlock" ${own ? 'hidden' : ''}><label for="sa_e">Email penerima (untuk undangan login lama)</label><input id="sa_e" type="email" placeholder="nama@email.com" autocomplete="off"></div>
     <label>Bagikan sebagai</label><div class="seg2" role="group" aria-label="Peran">${own ? '<button type="button" data-sar="editor" aria-pressed="false">Editor (bisa mengubah)</button>' : ''}<button type="button" data-sar="viewer" aria-pressed="true">Pelihat (hanya melihat)</button></div>
-    <label>Web yang dibagikan</label><div class="ckl"><label class="all"><input type="checkbox" id="saAll"> <b>Semua web</b></label>${list.map((x) => `<label><input type="checkbox" data-saapp="${x.app}"> ${esc(x.portal + ' · ' + x.name)} <small>${ROLE_L[roleOf(x.app)]}</small></label>${x.app === 'rekondisi' ? '<div id="saPj" class="pjpick" hidden style="margin:2px 0 8px 30px;padding:10px 12px;border:1px dashed #e2a3a3;border-radius:10px"></div>' : ''}`).join('')}</div>
+    <label>Web yang dibagikan</label><div class="ckl"><label class="all"><input type="checkbox" id="saAll"> <b>Semua web</b></label>${list.map((x) => `<label><input type="checkbox" data-saapp="${x.app}"> ${esc(x.portal + ' · ' + x.name)} <small>${ROLE_L[roleOf(x.app)]}</small></label>`).join('')}</div>${list.some((x) => x.app === 'rekondisi') ? '<div id="saPj" class="pjpick" hidden style="margin:10px 0 4px;padding:12px 14px;border:1.5px solid #e2a3a3;background:#fff6f6;border-radius:12px"></div>' : ''}
     <div id="saOut"></div>${acts(own ? 'Buat Link Tanpa Login' : 'Buat Link dengan Email')}</form>`);
   let role = 'viewer';
   const pjBox = $('saPj');
   const drawPj = async () => {
-    if (!pjBox) return; const on = !!$('saForm').querySelector('[data-saapp="rekondisi"]:checked'); pjBox.hidden = !on; if (!on || pjBox.dataset.ok) return;
-    if (!S.acc.rekondisi) await loadAccess('rekondisi');
+    if (!pjBox) return; const on = !!$('saForm').querySelector('[data-saapp="rekondisi"]:checked'); pjBox.hidden = !on; if (!on) return; if (pjBox.dataset.ok) return;
+    pjBox.innerHTML = '<p class="small">Memuat daftar project…</p>';
+    if (!(S.acc.rekondisi && S.acc.rekondisi.perms)) { try { await loadAccess('rekondisi'); } catch (e) {} }
     const js = ((S.acc.rekondisi && S.acc.rekondisi.perms) || {}).jsList || [];
     pjBox.dataset.ok = '1';
     pjBox.innerHTML = '<b style="display:block;margin-bottom:6px">Rekondisi · sub portal (project) yang boleh dibuka</b>' + (js.length ? '<div style="display:flex;flex-wrap:wrap;gap:8px 18px"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="saPjAll" checked> <b>Semua project</b></label>' + js.map((j) => `<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-sapj="${esc(j.id)}" checked disabled> ${esc(j.name)}</label>`).join('') + '</div>' : '<p class="small">Daftar project belum tersedia — buka web Rekondisi sekali sebagai Pemilik.</p>');
+    pjBox.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     const all = $('saPjAll'); if (all) all.addEventListener('change', () => pjBox.querySelectorAll('[data-sapj]').forEach((c) => { c.disabled = all.checked; c.checked = true; }));
   };
   const pjSel = () => { const all = $('saPjAll'); if (!pjBox || !all || all.checked) return null; return [...pjBox.querySelectorAll('[data-sapj]:checked')].map((c) => c.dataset.sapj); };
