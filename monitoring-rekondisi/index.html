@@ -1771,6 +1771,9 @@ document.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(!t
 document.addEventListener('input',e=>{const t=e.target;
  if(t.dataset.f!==undefined){S.f[t.dataset.f]=t.value;render()}
  else if(t.dataset.mf!==undefined){S.mf[t.dataset.mf]=t.value;render()}else if(t.dataset.isf!==undefined){S.isf[t.dataset.isf]=t.value;render()}else if(t.dataset.pf!==undefined){S.pf[t.dataset.pf]=t.value;render()}});
+/* Kolom pilihan (datalist): saat diklik, kosongkan sementara supaya SEMUA pilihan muncul (browser hanya menampilkan yang cocok dengan isi sekarang). Kalau tidak memilih/mengetik apa pun, isi lama dikembalikan. */
+document.addEventListener('focusin',e=>{const t=e.target;if(!(t instanceof HTMLInputElement)||!t.getAttribute('list')||!t.value||t.readOnly||t.disabled)return;t.dataset.prevVal=t.value;t.dataset.prevPh=t.placeholder||'';t.placeholder=t.value;t.value=''},true);
+document.addEventListener('focusout',e=>{const t=e.target;if(!(t instanceof HTMLInputElement)||t.dataset.prevVal===undefined)return;if(t.value==='')t.value=t.dataset.prevVal;t.placeholder=t.dataset.prevPh;delete t.dataset.prevVal;delete t.dataset.prevPh},true);
 /* Tanggal filter: jangan render ulang saat masih mengetik (tiap angka yang diketik memicu change → fokus hilang). Terapkan setelah selesai mengetik / keluar kolom / Enter. */
 (()=>{const isF=t=>t&&t.tagName==='INPUT'&&t.type==='date'&&!t.closest('form')&&['ld','uf','rep','gunit'].some(k=>t.dataset[k]!==undefined);let key=0,tm=null,pend=null;
  const fire=()=>{clearTimeout(tm);tm=null;const t=pend;pend=null;if(t&&t.isConnected&&t.value&&t.dataset.applied!==t.value){t.dataset.applied=t.value;t.__go=1;t.dispatchEvent(new Event('change',{bubbles:true}));t.__go=0}};
