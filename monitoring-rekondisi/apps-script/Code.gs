@@ -26,7 +26,7 @@ var COLS = ['jobsites', 'units', 'tf', 'updates', 'issues', 'mols', 'categories'
 var MAX_BYTES = 20 * 1024 * 1024;
 
 function doGet() {
-  return out_({ ok: true, app: 'rekondisi', guestAccess: false, version: '20261129-foto3', time: new Date().toISOString() });
+  return out_({ ok: true, app: 'rekondisi', guestAccess: false, version: '20261129-tflock', time: new Date().toISOString() });
 }
 
 function doPost(e) {
@@ -78,12 +78,16 @@ function doPost(e) {
     if (!canWrite) return out_({ ok: false, code: 'readonly', error: 'Mode lihat: hanya Pemilik/Editor yang bisa mengubah data.' });
 
     if (op === 'write') {
+      // Editor hanya boleh mengubah susunan/jadwal timeframe bila Pemilik mencentang Timeframe → Ubah untuk editor.
+      var tfOpen = role === 'owner' ? true : editorCan_('timeframe', 'e', req.token);
+      var mOpen = role === 'owner' ? true : editorCan_('master', 'e', req.token);
       // req.ops = [{t:'put'|'del', col, id, data}]
       return withLock_(function () {
         var st = readState_();
         (req.ops || []).forEach(function (o) {
           if (COLS.indexOf(o.col) < 0) throw new Error('Koleksi tidak dikenal: ' + o.col);
           if (scope) checkScope_(st.data, scope, o);
+          if (role !== 'owner') checkTfLock_(st.data, o, tfOpen, mOpen);
           var c = st.data[o.col] || (st.data[o.col] = {});
           if (o.t === 'put') c[o.id] = o.data || {};
           else if (o.t === 'del') delete c[o.id];
@@ -126,6 +130,56 @@ function doPost(e) {
     throw new Error('Perintah tidak dikenal: ' + op);
   } catch (err) {
     return out_({ ok: false, error: String(err && err.message || err) });
+  }
+}
+
+/* ---------- kunci timeframe untuk editor ---------- */
+function permsJson_(token) {
+  var cache = CacheService.getScriptCache();
+  var key = 'pm_' + (token ? Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, token)) : 'anon');
+  var hit = cache.get(key);
+  if (hit !== null) return hit ? JSON.parse(hit) : null;
+  var h = { apikey: SUPABASE_KEY };
+  if (token) h.Authorization = 'Bearer ' + token;
+  var v = null;
+  try {
+    var res = UrlFetchApp.fetch(SUPABASE_URL + '/rest/v1/kta_app_perms?app_id=eq.rekondisi&select=perms', { headers: h, muteHttpExceptions: true });
+    if (res.getResponseCode() === 200) { var rows = JSON.parse(res.getContentText() || '[]'); v = (rows[0] && rows[0].perms) || null; }
+  } catch (e) { v = null; }
+  cache.put(key, v ? JSON.stringify(v) : '', 120);
+  return v;
+}
+function editorCan_(menu, k, token) {
+  var p = permsJson_(token);
+  return !!(p && p.editor && p.editor[menu] && p.editor[menu][k] === true);
+}
+function canon_(x) {
+  if (x === null || typeof x !== 'object') return JSON.stringify(x === undefined ? null : x);
+  if (Object.prototype.toString.call(x) === '[object Array]') return '[' + x.map(canon_).join(',') + ']';
+  return '{' + Object.keys(x).filter(function (k) { return x[k] !== undefined; }).sort().map(function (k) { return JSON.stringify(k) + ':' + canon_(x[k]); }).join(',') + '}';
+}
+function checkTfLock_(data, o, tfOpen, mOpen) {
+  var deny = function (m) { throw new Error(m || 'Timeframe dikunci: hanya Pemilik yang bisa mengubah tahapan, durasi dan tanggal mulai.'); };
+  if (o.col === 'tf' && !tfOpen) {
+    var cur = (data.tf || {})[o.id];
+    if (o.t === 'del') deny();
+    if (!cur) {
+      // timeframe baru dari template saat unit ditugaskan: boleh, asal belum ada tanggal mulai
+      if ((o.data || {}).start) deny();
+      return;
+    }
+    // editor hanya boleh MENGAJUKAN revisi (field pending); susunan, durasi, tanggal mulai & riwayat tetap
+    var a = JSON.parse(JSON.stringify(cur)), b = JSON.parse(JSON.stringify(o.data || {}));
+    delete a.pending; delete b.pending;
+    if (canon_(a) !== canon_(b)) deny();
+    return;
+  }
+  if (o.col === 'units' && o.t === 'put' && !tfOpen) {
+    var u = (data.units || {})[o.id];
+    if (u && String(u.startDate || '') !== String((o.data || {}).startDate || '')) deny('Tanggal mulai unit hanya bisa diubah Pemilik.');
+  }
+  if ((o.col === 'jobsites' || o.col === 'templates') && !mOpen) {
+    if (o.t === 'del' || canon_((data[o.col] || {})[o.id] || null) !== canon_(o.data || null)) deny('Master jobsite/template hanya bisa diubah Pemilik.');
   }
 }
 
