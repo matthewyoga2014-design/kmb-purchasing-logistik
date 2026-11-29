@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 64 64%27%3E%3Crect width=%2764%27 height=%2764%27 rx=%2716%27 fill=%27%23DC3737%27/%3E%3Ctext x=%2732%27 y=%2740%27 font-family=%27Arial%27 font-weight=%27700%27 font-size=%2734%27 fill=%27white%27 text-anchor=%27middle%27%3EM%3C/text%3E%3C/svg%3E">
 <title>Monitoring Rekondisi Vessel &amp; Dolly · KMB</title>
 <meta name="robots" content="noindex">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -336,10 +337,10 @@ async function call(op,body){
   if(!url)throw new Error("Alamat Apps Script belum diisi");
   const ctl=new AbortController();const tm=setTimeout(()=>ctl.abort(),op==="upload"||op==="download"?180000:45000);
   try{const r=await fetch(url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({op,token:tok,...(GUEST?{share:GUEST}:{}),...body}),redirect:"follow",signal:ctl.signal});
-    if(!r.ok)throw new Error("Server Drive tidak menjawab (HTTP "+r.status+")");
+    if(!r.ok)throw new Error("Server tidak menjawab (HTTP "+r.status+")");
     let j;try{j=await r.json()}catch(e){throw new Error("Respons Apps Script bukan JSON. Periksa deployment Web App (Execute as: Me, Who has access: Anyone).")}
     if(!j||!j.ok){const e=new Error(j?.error||"Apps Script menolak permintaan");e.code=j?.code;throw e}return j}
-  catch(e){if(e.name==="AbortError")throw new Error("Server Drive terlalu lama menjawab. Periksa koneksi.");throw e}finally{clearTimeout(tm)}}
+  catch(e){if(e.name==="AbortError")throw new Error("Server terlalu lama menjawab. Periksa koneksi.");throw e}finally{clearTimeout(tm)}}
 function saveCache(){try{if(WHO)localStorage.setItem(CK,JSON.stringify({email:WHO.email,who:WHO,rev:REV,data:STATE}))}catch(e){}}
 function loadCache(email){try{const c=JSON.parse(localStorage.getItem(CK)||"null");return c&&c.email===email?c:null}catch(e){return null}}
 function snap(c,q){let docs=Object.entries(STATE[c]||{}).map(([id,d])=>({id,exists:true,data:()=>d,metadata:{fromCache:false,hasPendingWrites:false}}));
@@ -353,10 +354,10 @@ function enqueue(o){queue.push(o);flush()}
 async function flush(){if(flushing)return;flushing=true;
   try{while(queue.length){const ops=queue.splice(0,60);let tries=0;
     for(;;){try{const j=await call("write",{ops});const expect=REV+1;REV=j.rev;if(j.rev!==expect)setTimeout(()=>pull(true),50);break}
-      catch(e){if(e.code==="readonly"||e.code==="forbidden"||++tries>3){window.__rekonToast&&__rekonToast("Gagal menyimpan ke Drive: "+(e.message||e));break}await new Promise(r=>setTimeout(r,1500*tries))}}}
+      catch(e){if(e.code==="readonly"||e.code==="forbidden"||++tries>3){window.__rekonToast&&__rekonToast("Gagal menyimpan: "+(e.message||e));break}await new Promise(r=>setTimeout(r,1500*tries))}}}
    saveCache()}finally{flushing=false}}
 addEventListener("beforeunload",e=>{if(queue.length||flushing){e.preventDefault();e.returnValue=""}});
-window.__rekonSync={status:()=>({q:queue.length,busy:flushing}),save:async()=>{flush();for(let i=0;i<240&&(queue.length||flushing);i++)await new Promise(r=>setTimeout(r,250));if(queue.length||flushing)throw new Error("Server Drive belum selesai menyimpan, coba lagi");await pull(true)}};
+window.__rekonSync={status:()=>({q:queue.length,busy:flushing}),save:async()=>{flush();for(let i=0;i<240&&(queue.length||flushing);i++)await new Promise(r=>setTimeout(r,250));if(queue.length||flushing)throw new Error("Server belum selesai menyimpan, coba lagi");await pull(true)}};
 function putDoc(c,id,d){STATE[c]=STATE[c]||{};STATE[c][id]=clone(d);emit(c);enqueue({t:"put",col:c,id,data:STATE[c][id]})}
 function query(c,q){return{
   orderBy:(f,dir)=>query(c,{...q,ob:f,dir}),limit:n=>query(c,{...q,lim:n}),where:()=>query(c,q),
@@ -373,7 +374,7 @@ const urlCache={};
 const canW=()=>!!WHO&&(WHO.role==="owner"||WHO.role==="editor");
 const API={
   db:{collection:c=>query(c,{})},
-  user:{isOwner:async()=>WHO?.role==="owner",role:async()=>WHO?.role||"",perms:async()=>{if(GUEST){const r=await SB.rpc("monitoring_guest_perms",{p_token:GUEST});return r.data||{}}const r=await SB.from("kta_app_perms").select("perms").eq("app_id","rekondisi").maybeSingle();return(r.data&&r.data.perms)||{}},setPerms:async p=>{const{error}=await SB.from("kta_app_perms").upsert({app_id:"rekondisi",perms:p,updated_at:new Date().toISOString(),updated_by:WHO?.email||""},{onConflict:"app_id"});if(error)throw new Error(error.message)},hub:"../#akses:rekondisi",folderOf:async ids=>call("folderOf",{ids}),driveShare:async m=>call("driveShare",{members:m}),members:async()=>{if(GUEST)return[];const r=await SB.rpc("kta_members",{p_app:"rekondisi"});if(r.error)throw new Error(r.error.message);return r.data||[]},canEdit:async()=>canW(),can:async n=>n==="data.write"?canW():null,id:async()=>WHO?.email||null,me:async()=>({name:WHO?.email||""}),
+  user:{isOwner:async()=>WHO?.role==="owner",role:async()=>WHO?.role||"",perms:async()=>{if(GUEST){const r=await SB.rpc("monitoring_guest_perms",{p_token:GUEST});return r.data||{}}const r=await SB.from("kta_app_perms").select("perms").eq("app_id","rekondisi").maybeSingle();return(r.data&&r.data.perms)||{}},setPerms:async p=>{const{error}=await SB.from("kta_app_perms").upsert({app_id:"rekondisi",perms:p,updated_at:new Date().toISOString(),updated_by:WHO?.email||""},{onConflict:"app_id"});if(error)throw new Error(error.message)},hub:"../#akses:rekondisi",folderOf:async ids=>call("folderOf",{ids}),driveShare:async m=>call("driveShare",{members:m}),members:async()=>{if(GUEST)return[];const r=await SB.rpc("kta_members",{p_app:"rekondisi"});if(r.error)throw new Error(r.error.message);return r.data||[]},canEdit:async()=>canW(),guest:async()=>!!GUEST,can:async n=>n==="data.write"?canW():null,id:async()=>WHO?.email||null,me:async()=>({name:WHO?.email||""}),
     profiles:async ids=>Object.fromEntries(ids.map(i=>[i,{name:i}])),search:async()=>[],
     addAccess:async(email,role)=>call("setRole",{email,role}),listAccess:async()=>(await call("roles",{})).roles,
     signOut:async()=>{try{localStorage.removeItem(CK);if(GUEST)localStorage.removeItem("rk-guest")}catch(_){}if(GUEST){location.replace(location.pathname);return}await SB.auth.signOut();location.reload()},
@@ -411,8 +412,8 @@ async function start(){
   const cached=loadCache(GUEST?'viewer-link@monitoring.local':SESSION.user?.email);
   if(cached&&cached.who&&cached.data){WHO=cached.who;REV=cached.rev||0;COLS.forEach(c=>STATE[c]=cached.data[c]||{});openApp();
     call("whoami",{}).then(w=>{const ch=w.role!==WHO.role;WHO=w;saveCache();if(ch)location.reload();else pull(false)}).catch(e=>{if(e.code==="forbidden"||GUEST&&/dicabut|kedaluwarsa|tidak berlaku|tidak dikenal/i.test(e.message||"")){try{localStorage.removeItem(CK);if(GUEST)localStorage.removeItem("rk-guest")}catch(_){}location.reload()}})}
-  else{const gm=document.querySelector("#gBody .gmsg");if(gm)gm.textContent="Menghubungkan ke Google Drive… (hanya saat pertama kali)";
-    try{WHO=await call("whoami",{})}catch(e){if(GUEST){try{localStorage.removeItem('rk-guest')}catch(_){}gate("login","Link tanpa login ini sudah dicabut atau kedaluwarsa. Minta link baru ke Pemilik, atau masuk dengan akun.");return}gate("error",e.code==="forbidden"?"Web ini pribadi milik Pemilik. Akun ini belum diberi akses.":"Tidak bisa terhubung ke Google Drive: "+e.message);return}
+  else{const gm=document.querySelector("#gBody .gmsg");if(gm)gm.textContent="Memuat data… (hanya saat pertama kali)";
+    try{WHO=await call("whoami",{})}catch(e){if(GUEST){try{localStorage.removeItem('rk-guest')}catch(_){}gate("login","Link tanpa login ini sudah dicabut atau kedaluwarsa. Minta link baru ke Pemilik, atau masuk dengan akun.");return}gate("error",e.code==="forbidden"?"Web ini pribadi milik Pemilik. Akun ini belum diberi akses.":"Tidak bisa terhubung ke server: "+e.message);return}
     try{await pull(true)}catch(e){}saveCache();openApp()}}
 start();
 })();
@@ -517,6 +518,11 @@ async function uploadPhotos(input,label){if(!input||!input.files?.length)return[
  if(files.length){out[0]=await one(files[0],1);done++;prog();k=1}/* foto pertama dulu: folder dibuat sekali, tidak dobel */await Promise.all([worker(),worker(),worker()]);if(btn)btn.textContent='Menyimpan…';return out.filter(Boolean)}
 function archiveExcel(file){if(file&&S.assets?.signedUrl){S.assets.upload(file,['Arsip Upload Excel']).then(()=>toast('Salinan '+file.name+' diarsipkan di Google Drive')).catch(e=>toast('Arsip Excel ke Drive gagal: '+(e.message||e),'err'));return}if(!S.mcp||!driveRoot()||!file)return;driveUpload(file,today()+'_'+file.name,'Arsip Upload Excel').then(()=>toast('Salinan '+file.name+' diarsipkan di Google Drive')).catch(e=>toast('Arsip Excel ke Drive gagal: '+mcpMsg(e),'err'))}
 const isGd=id=>String(id).startsWith('gd:');
+/* Hanya Pemilik & Editor (akun) yang diarahkan ke Google Drive. Pelihat & link tanpa login melihat foto di dalam web saja. */
+const driveOK=()=>!S.guest&&(S.owner||S.role==='editor');
+function appView(set,i){set=set.filter(isGd);if(!set.length)return;i=Math.max(0,Math.min(set.length-1,i||0));const fid=gdId(set[i]);
+ openModal(`Foto dokumentasi${set.length>1?` · ${i+1} / ${set.length}`:''}`,`<div class="phv" style="display:flex;align-items:center;justify-content:center;min-height:300px;background:#111;border-radius:12px;position:relative"><img id="avImg" alt="Foto ${i+1}" style="max-width:100%;max-height:72vh;display:block"><span id="avL" class="cm" style="color:#ddd">Memuat foto…</span>
+ ${set.length>1?`<button type="button" class="phnav l" data-avnav="${i-1}" ${i?'':'disabled'} aria-label="Foto sebelumnya">‹</button><button type="button" class="phnav r" data-avnav="${i+1}" ${i<set.length-1?'':'disabled'} aria-label="Foto berikutnya">›</button>`:''}</div>`,()=>{document.querySelectorAll('[data-avnav]').forEach(b=>b.onclick=()=>appView(set,+b.dataset.avnav));gdFetch(fid).then(u=>{const im=document.getElementById('avImg'),l=document.getElementById('avL');if(!im)return;if(u){im.src=u;if(l)l.remove()}else if(l)l.textContent='Foto tidak dapat dimuat.'})},true)}
 /* Penampil foto seperti web MPP: dibuka dari Google Drive (iframe preview), bisa geser foto */
 /* Klik foto: buka folder foto laporan itu langsung di Google Drive (tab baru) */
 function openDriveFolder(set){const ids=set.map(x=>String(x).slice(3));if(!ids.length)return;let M={};try{M=JSON.parse(localStorage.getItem('rk-fold')||'{}')}catch(e){}
@@ -538,12 +544,12 @@ function findB64(r){for(const b of r?.content||[]){if(b.data)return[b.data,b.mim
 function gdFetch(fid){if(GDC.has(fid)||GDF.has(fid))return Promise.resolve(GDC.get(fid));if(GDP.has(fid))return GDP.get(fid);
  if(S.assets?.signedUrl){const p=S.assets.signedUrl(fid).then(u=>{GDC.set(fid,u);return u}).catch(()=>{GDF.add(fid)}).finally(()=>GDP.delete(fid));GDP.set(fid,p);return p}
  const pr=S.mcp.callTool(GD,'download_file_content',{fileId:fid},{cache:{staleTime:6048e5,gcTime:6048e5}}).then(r=>{const x=findB64(r);if(!x)throw 0;const bin=atob(x[0].replace(/\s/g,''));const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);const url=URL.createObjectURL(new Blob([u],{type:x[1]||'image/jpeg'}));GDC.set(fid,url);return url}).catch(()=>{GDF.add(fid)}).finally(()=>GDP.delete(fid));GDP.set(fid,pr);return pr}
-function hydrate(){document.querySelectorAll('img[data-gd]').forEach(el=>{const fid=el.dataset.gd;if(GDC.has(fid)){el.src=GDC.get(fid);return}if(GDF.has(fid)||!(S.mcp||S.assets?.signedUrl)){el.replaceWith(Object.assign(document.createElement('span'),{className:'gdlink',textContent:'Drive ↗',title:'Buka di Google Drive'}));return}gdFetch(fid).then(u=>{if(u)document.querySelectorAll('img[data-gd="'+CSS.escape(fid)+'"]').forEach(x=>x.src=u);else hydrate()})})}
+function hydrate(){document.querySelectorAll('img[data-gd]').forEach(el=>{const fid=el.dataset.gd;if(GDC.has(fid)){el.src=GDC.get(fid);return}if(GDF.has(fid)||!(S.mcp||S.assets?.signedUrl)){el.replaceWith(Object.assign(document.createElement('span'),driveOK()?{className:'gdlink',textContent:'Drive ↗',title:'Buka di Google Drive'}:{className:'cm',textContent:'Foto'}));return}gdFetch(fid).then(u=>{if(u)document.querySelectorAll('img[data-gd="'+CSS.escape(fid)+'"]').forEach(x=>x.src=u);else hydrate()})})}
 /* Foto Drive: thumbnail langsung dari Google (cepat, tidak lewat Apps Script); bila gagal (belum login Google / belum ada akses) baru diambil lewat server */
 const gdThumb=(fid,w)=>`https://drive.google.com/thumbnail?id=${encodeURIComponent(fid)}&sz=w${w}`;
-const imgTag=(id,alt,attrs='')=>isGd(id)?(GDC.has(gdId(id))?`<img data-gd="${esc(gdId(id))}" src="${GDC.get(gdId(id))}" alt="${esc(alt)}" ${attrs}>`:`<img data-gdt="${esc(gdId(id))}" src="${gdThumb(gdId(id),/width:100%/.test(attrs)?1200:320)}" loading="lazy" referrerpolicy="no-referrer" alt="${esc(alt)}" ${attrs}>`):`<img src="${img(id)}" alt="${esc(alt)}" ${attrs}>`;
+let _hyT=0;const imgTag=(id,alt,attrs='')=>isGd(id)?(!driveOK()&&!GDC.has(gdId(id))?(clearTimeout(_hyT),_hyT=setTimeout(hydrate,0),`<img data-gd="${esc(gdId(id))}" alt="${esc(alt)}" ${attrs}>`):GDC.has(gdId(id))?`<img data-gd="${esc(gdId(id))}" src="${GDC.get(gdId(id))}" alt="${esc(alt)}" ${attrs}>`:`<img data-gdt="${esc(gdId(id))}" src="${gdThumb(gdId(id),/width:100%/.test(attrs)?1200:320)}" loading="lazy" referrerpolicy="no-referrer" alt="${esc(alt)}" ${attrs}>`):`<img src="${img(id)}" alt="${esc(alt)}" ${attrs}>`;
 addEventListener('error',e=>{const el=e.target;if(el&&el.tagName==='IMG'&&el.dataset&&el.dataset.gdt){const f=el.dataset.gdt;delete el.dataset.gdt;el.removeAttribute('src');el.dataset.gd=f;hydrate()}},true);
-const thumbs=(a,label)=>{a=(a||[]).filter(Boolean);if(!a.length)return'<span class="cm">-</span>';return`<button type="button" class="fchip" data-a="photo" data-id="${esc(a[0])}" data-set="${esc(a.join(','))}" data-i="0">${ic('doc',14)} ${esc(label||'Foto dokumentasi')} (${a.length}) ↗</button>`};
+const thumbs=(a,label)=>{a=(a||[]).filter(Boolean);if(!a.length)return'<span class="cm">-</span>';return`<button type="button" class="fchip" data-a="photo" data-id="${esc(a[0])}" data-set="${esc(a.join(','))}" data-i="0">${ic('doc',14)} ${esc(label||'Foto dokumentasi')} (${a.length})${driveOK()?' ↗':''}</button>`};
 
 /* ============ calendar & schedule ============ */
 const isSun=s=>new Date(s+'T00:00:00').getDay()===0;
@@ -637,7 +643,7 @@ function upAdd(k,list){if(ZM[k]&&!ZM[k].multiple)ZF[k]=[];for(const f of list){i
 async function upSave(k,dirs){const out=[];for(const f of ZF[k]||[]){if(f.id){out.push({id:f.id,name:f.name,mime:f.mime||''});continue}
   if(!S.assets?.upload){toast('Upload berkas tidak tersedia untuk akses Anda','err');continue}
   try{const r=await S.assets.upload(f.file,dirs);out.push({id:'gd:'+r.id,name:f.name,mime:r.contentType||f.file.type||''})}catch(e){toast(f.name+' gagal disimpan ke Drive: '+(e.message||e),'err')}}return out}
-const fileChips=a=>(a||[]).length?a.map(f=>`<a class="fchip sm" href="${gdUrl(f.id)}" target="_blank" rel="noopener">${ic('dl',12)} ${esc(f.name||'Berkas')}</a>`).join(' '):'<span class="cm">-</span>';
+const fileChips=a=>(a||[]).length?a.map(f=>driveOK()||!isGd(f.id)?`<a class="fchip sm" href="${gdUrl(f.id)}" target="_blank" rel="noopener">${ic('dl',12)} ${esc(f.name||'Berkas')}</a>`:`<button type="button" class="fchip sm" data-a="fileget" data-id="${esc(f.id)}" data-name="${esc(f.name||'Berkas')}">${ic('dl',12)} ${esc(f.name||'Berkas')}</button>`).join(' '):'<span class="cm">-</span>';
 document.addEventListener('click',e=>{const sm=e.target.closest?.('.ufilt summary');if(sm){const k=sm.parentElement.querySelector('[data-pu]')?.dataset.pu;if(k)S.puOpen=sm.parentElement.open?null:k;else S.ruOpen=!sm.parentElement.open;return}if(!e.target.closest?.('.ufilt')&&(S.ruOpen||S.puOpen)){S.ruOpen=false;S.puOpen=null;document.querySelectorAll('.ufilt[open]').forEach(d=>d.open=false)}},true);
 document.addEventListener('change',e=>{const t=e.target;if(t.dataset?.ru!==undefined){const jid=S.rep.js==='all'?null:S.rep.js;const all=assigned().filter(u=>!jid||u.jobsiteId===jid).map(u=>u.id);let sel=S.rep.units?new Set(S.rep.units):new Set(all);
   if(t.dataset.ru==='all')sel=t.checked?null:new Set();else{t.checked?sel.add(t.dataset.ru):sel.delete(t.dataset.ru);if(all.every(id=>sel.has(id)))sel=null}S.rep.units=sel?[...sel]:null;S.ruOpen=true;render();return}
@@ -658,7 +664,7 @@ const molP=id=>{const m=D.mols.find(x=>x.id===id);return m?{...m,...(S.mpend?.[i
 function molPend(m,o,lbl){S.mpend??={};const c=S.mpend[m.id]||{o:{},l:[]};c.o={...c.o,...o};c.l=[...c.l.filter(x=>x.split(' ')[0]!==lbl.split(' ')[0]),lbl];S.mpend[m.id]=c;render()}
 function saveState(){const b=document.getElementById('saveAll');if(!b||b.disabled&&b.querySelector('span').textContent==='Menyimpan…')return;const st=window.__rekonSync?.status()||{q:0,busy:false};const n=Object.keys(S.mpend||{}).length;
  const sp=b.querySelector('span');let t,cls;if(n){t='Simpan ('+n+')';cls='btn pr'}else if(st.q||st.busy){t='Menyimpan…';cls='btn'}else{t=S.savedAt?'Tersimpan '+S.savedAt.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}):'Tersimpan';cls='btn saved'}
- if(sp.textContent!==t)sp.textContent=t;if(b.className!==cls)b.className=cls;b.title=n?n+' perubahan belum disimpan — klik untuk menyimpan':'Semua perubahan sudah tersimpan di Google Drive. Klik untuk menyimpan ulang & memuat data terbaru.'}
+ if(sp.textContent!==t)sp.textContent=t;if(b.className!==cls)b.className=cls;b.title=n?n+' perubahan belum disimpan — klik untuk menyimpan':'Semua perubahan sudah tersimpan. Klik untuk menyimpan ulang & memuat data terbaru.'}
 setInterval(saveState,700);
 function saveBar(){const n=Object.keys(S.mpend||{}).length;let b=document.getElementById('savebar');if(!n){if(b)b.remove();return}
  if(!b){b=document.createElement('div');b.id='savebar';b.className='savebar';document.body.append(b)}
@@ -762,7 +768,7 @@ function shell(){
  $('#nav').innerHTML=h;
  const nm=S.uid?nameOf(S.uid):'Tamu';
  $('#user').dataset.a=S.user?.signOut?'usermenu':'';$('#user').style.cursor=S.user?.signOut?'pointer':'';$('#user').innerHTML=`<span class="av">${esc((nm||'?').trim().charAt(0).toUpperCase()||'?')}</span><div><b>${esc(nm)}</b><i>${esc(accessLabel())}</i></div>`;
- $('#topBtns').innerHTML=`${S.db&&S.writable!==false&&rk()!=='viewer'?`<button class="btn" id="saveAll" data-a="saveall" title="Simpan semua perubahan ke Google Drive">${ic('ok',16)} <span>Simpan</span></button>`:''}${permOf('excel','d')?`<button class="btn" data-a="dlforms">${ic('dl',16)} Form Excel</button>`:''}${can('update')||can('tf')?`<button class="btn pr" data-a="ulforms">${ic('ul',16)} Upload Data</button>`:''}`;
+ $('#topBtns').innerHTML=`${S.db&&S.writable!==false&&rk()!=='viewer'?`<button class="btn" id="saveAll" data-a="saveall" title="Simpan semua perubahan">${ic('ok',16)} <span>Simpan</span></button>`:''}${permOf('excel','d')?`<button class="btn" data-a="dlforms">${ic('dl',16)} Form Excel</button>`:''}${can('update')||can('tf')?`<button class="btn pr" data-a="ulforms">${ic('ul',16)} Upload Data</button>`:''}`;
 }
 const head=(crumb,eye,title,sub)=>`<div class="head"><div class="hrow"><div>${crumb?`<div class="crumb">${crumb}</div>`:''}<div class="eyebrow" style="margin-top:12px">${eye}</div><h1>${esc(title)}</h1>${sub?`<p>${sub}</p>`:''}</div>${permOf(S.view,'d')?`<button type="button" class="btn noprint" id="printBtn" data-a="print" title="Print atau simpan PDF">${ic('print',16)} Print</button>`:''}</div></div>`;
 const crumbJs=(extra)=>{const j=jsOf(curJs());return`<a href="#home">← Semua jobsite</a>${j?`<span>/</span><span>${esc(j.name)}</span>`:''}${extra?`<span>/</span><span>${extra}</span>`:''}`};
@@ -1760,8 +1766,8 @@ const A={dtab:d=>{S.dtab=d.id;render()},gpreset:()=>{S.gp={js:'',type:'',st:'',r
   openModal('Hapus unit dari populasi',`<p>Hapus <b>${ok.length} unit</b> dari daftar populasi${has.length?` (${has.length} unit dilewati karena sudah punya laporan aktual/masalah/MOL — riwayatnya harus tetap ada)`:''}.</p><p class="cm">Unit disembunyikan (diarsipkan), bukan dihapus permanen. Bila file populasi diupload lagi, unit dengan kode yang sama muncul kembali dengan data terbaru.</p><div class="mfoot"><button class="btn" data-a="close">Batal</button><button class="btn pr" data-a="delgo" ${ok.length?'':'disabled'}>Hapus ${ok.length} unit</button></div>`)},
  delgo:async()=>{const ids=[...S.sel].filter(id=>!(D.updates.some(x=>x.unitId===id)||D.issues.some(x=>x.unitId===id)||D.mols.some(x=>x.unitId===id)));let n=0;
   await guard(async()=>{for(const id of ids){await upd('units',id,{archived:true,jobsiteId:'',archivedAt:new Date().toISOString()});n++}});log('Hapus unit dari populasi','-',n+' unit');S.sel.clear();toast(n+' unit dihapus dari populasi');closeModal();render()},tempunit:()=>{if(can('master'))tempUnitForm()},identify:d=>identifyForm(d.id),
- usermenu:()=>openModal('Akun',`<p>Masuk sebagai <b>${esc(S.uid||'')}</b> · ${esc(accessLabel())}</p><div class="tools"><a class="btn" href="${S.user.driveSearch}" target="_blank" rel="noopener">Buka folder di Google Drive ↗</a><a class="btn" href="../">← Pusat Monitoring</a><button class="btn pr" data-a="logout">Keluar</button></div>`),
- logout:()=>S.user.signOut(),
+ usermenu:()=>openModal('Akun',`<p>${S.guest?'Dibuka lewat <b>link tanpa login</b>':'Masuk sebagai <b>'+esc(S.uid||'')+'</b>'} · ${esc(accessLabel())}</p><div class="tools">${S.owner?`<a class="btn" href="${S.user.driveSearch}" target="_blank" rel="noopener">Buka folder di Google Drive ↗</a>`:''}<a class="btn" href="../">← Pusat Monitoring</a><button class="btn pr" data-a="logout">Keluar</button></div>`),
+ logout:()=>S.user.signOut(),fileget:async d=>{const fid=gdId(d.id);toast('Mengunduh '+d.name+'…');try{const u=await S.assets.signedUrl(fid);const a=document.createElement('a');a.href=u;a.download=d.name||'berkas';document.body.appendChild(a);a.click();a.remove()}catch(e){toast('Gagal mengunduh: '+(e.message||e),'err')}},
  seed:async(d,el)=>{if(D.jobsites.length)return;try{const j=SEED_MIN;let n=0;for(const[c,docs]of Object.entries(j))for(const[id,data]of Object.entries(docs)){await put(c,id,data);n++}log('Muat data awal','seed',n+' data');toast(n+' data awal dimuat ke Google Drive')}catch(e){toast('Gagal memuat data awal: '+(e.message||e),'err')}},
  gojs:d=>{if(!d.id)return;setJs(d.id);S.view='dashboard';closeModal();if(location.hash!=='#dashboard')location.hash='dashboard';else render();scrollTo(0,0)},
  setjs:d=>{setJs(d.id);render()},
@@ -1794,7 +1800,7 @@ const A={dtab:d=>{S.dtab=d.id;render()},gpreset:()=>{S.gp={js:'',type:'',st:'',r
   if(await guard(()=>upd('mols',m.id,{[k]:today(),...(molStatus(m)==='Open'&&!m.recvCheck?{status:'Continue'}:{}),updatedAt:new Date().toISOString()}))){log('Proses MOL',m.id,uName(m.unitId)+' '+m.material+' → '+MST[MST.indexOf(s)+1]);toast(m.material+' → '+MST[MST.indexOf(s)+1])}},
  jsform:d=>jsForm(d.id),unitform:d=>unitForm(d.id),tplform:d=>tplForm(d.id),
  assign:()=>{const v=$('#asJs')?.value??'';assignUnits(v)},
- photo:d=>{if(isGd(d.id)){openDriveFolder((d.set||d.id).split(',').filter(isGd));return}openModal('Dokumentasi',`${imgTag(d.id,'Dokumentasi','style="width:100%;border-radius:12px;min-height:120px;background:var(--soft)"')}${isGd(d.id)?`<p><a class="redlink" href="${gdUrl(d.id)}" target="_blank" rel="noopener">Buka di Google Drive ↗</a></p>`:''}`,null,true);hydrate()},
+ photo:d=>{if(isGd(d.id)&&!driveOK()){const st=(d.set||d.id).split(',');appView(st,+d.i||0);return}if(isGd(d.id)){openDriveFolder((d.set||d.id).split(',').filter(isGd));return}openModal('Dokumentasi',`${imgTag(d.id,'Dokumentasi','style="width:100%;border-radius:12px;min-height:120px;background:var(--soft)"')}${isGd(d.id)&&driveOK()?`<p><a class="redlink" href="${gdUrl(d.id)}" target="_blank" rel="noopener">Buka di Google Drive ↗</a></p>`:''}`,null,true);hydrate()},
  repxls:()=>{if(S.rep.type==='daily')return repDailyForms('xls');const r=buildRep();const t=REPS[S.rep.type];xlsxSave(t.replace(/\W+/g,'_')+'_'+S.rep.date+'.xlsx',[[t.slice(0,31),[[t],[(D.settings.project||'')+' · '+(S.rep.js==='all'?'Semua jobsite':jsName(S.rep.js))+' · '+(r.sub||'Per '+fd(S.rep.date))],[],r.cols,...r.rows],r.cols.map(c=>Math.max(10,Math.min(40,c.length+4)))]])},
  reppdf:()=>{if(S.rep.type==='daily')return repDailyForms('pdf');const r=buildRep();const t=REPS[S.rep.type];pdfSave(t.replace(/\W+/g,'_')+'_'+S.rep.date+'.pdf',t,(D.settings.project||'')+' · '+(S.rep.js==='all'?'Semua jobsite':jsName(S.rep.js))+' · '+(r.sub||'Per '+fd(S.rep.date)),r.cols,r.rows)},
  roledel:async d=>{if(await guard(async()=>{if(S.user?.addAccess)await S.user.addAccess(d.id,'none');await S.db.collection('roles').doc(d.id).delete()})){log('Cabut peran',d.id,'');toast('Peran dicabut')}},
@@ -1802,7 +1808,7 @@ const A={dtab:d=>{S.dtab=d.id;render()},gpreset:()=>{S.gp={js:'',type:'',st:'',r
  projsave:async()=>{if(rk()!=='owner')return;const scope={};document.querySelectorAll('[data-pj]').forEach(tr=>{if(!tr.querySelector('[data-pall]').checked)scope[tr.dataset.pj]=[...tr.querySelectorAll('[data-pjs]:checked')].map(c=>c.dataset.pjs)});
   try{const p={...(S.perms||{}),scope};await S.user.setPerms(p);S.perms=p;syncShare(true);log('Ubah akses project',Object.keys(scope).length+' orang dibatasi','');toast('Akses project tersimpan')}catch(e){toast('Gagal menyimpan: '+e.message,'err')}},
  saveall:async()=>{const b=$('#saveAll');if(!b||b.disabled)return;b.disabled=true;b.querySelector('span').textContent='Menyimpan…';
-  try{if(Object.keys(S.mpend||{}).length)await A.molsave();await window.__rekonSync?.save();S.savedAt=new Date();toast('Semua perubahan tersimpan di Google Drive · '+S.savedAt.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}))}catch(e){toast('Gagal menyimpan: '+(e.message||e),'err')}finally{b.disabled=false;saveState()}},
+  try{if(Object.keys(S.mpend||{}).length)await A.molsave();await window.__rekonSync?.save();S.savedAt=new Date();toast('Semua perubahan tersimpan · '+S.savedAt.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}))}catch(e){toast('Gagal menyimpan: '+(e.message||e),'err')}finally{b.disabled=false;saveState()}},
  permsave:async()=>{if(rk()!=='owner')return;const perms={...(S.perms||{}),_v:2,editor:{},viewer:{}};document.querySelectorAll('[data-perm]').forEach(c=>{const[r,id,k]=c.dataset.perm.split('|');(perms[r][id]=perms[r][id]||{})[k]=c.disabled?true:c.checked});try{await S.user.setPerms(perms);S.perms=perms;log('Ubah izin menu','Editor & Pelihat','');toast('Izin menu tersimpan')}catch(e){toast('Gagal menyimpan izin: '+e.message,'err')}},
  backup:()=>save('backup_rekondisi_'+today()+'.json',JSON.stringify({exportedAt:new Date().toISOString(),...D,logs:undefined},null,1))};
 document.addEventListener('click',e=>{const t=e.target.closest('[data-a]');if(!t||t.disabled)return;if(e.target.closest('input,select,textarea')&&!t.matches('input'))return;const f=A[t.dataset.a];if(f){e.preventDefault();f({...t.dataset})}});
@@ -1850,7 +1856,7 @@ route();
 (async()=>{
  const[db,user,assets,dl,mcp]=await Promise.all(['db','user','assets','downloads','mcp'].map(n=>window.claude?.use?window.claude.use(n).catch(()=>null):Promise.resolve(null)));
  S.user=user;S.assets=assets;S.dl=dl;S.mcp=mcp;if(mcp){mcp.listTools().then(r=>{S.fileArgs=!!r?.fileArgs}).catch(()=>{})}
- if(user){try{S.owner=!!(await user.isOwner());S.editor=!!(await user.canEdit());const w=await user.can('data.write');S.writable=w==null?null:!!w;S.role=await user.role?.()||'';try{S.perms=await user.perms?.()||{}}catch(e){S.perms={}}S.uid=await user.id();if(S.uid){const me=await user.me();S.names[S.uid]=me?.name||''}}catch(e){}}
+ if(user){try{S.owner=!!(await user.isOwner());S.editor=!!(await user.canEdit());const w=await user.can('data.write');S.writable=w==null?null:!!w;S.role=await user.role?.()||'';S.guest=!!(await user.guest?.());try{S.perms=await user.perms?.()||{}}catch(e){S.perms={}}S.uid=await user.id();if(S.uid){const me=await user.me();S.names[S.uid]=me?.name||''}}catch(e){}}
  if(!db){S.noDb=true;render();return}
  S.db=db;subscribe();if(!permOf(S.view,'v'))location.hash='#home';render();setTimeout(()=>syncShare(false),4000);
 })();
