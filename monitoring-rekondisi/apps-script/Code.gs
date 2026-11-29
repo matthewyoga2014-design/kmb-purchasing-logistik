@@ -26,7 +26,7 @@ var COLS = ['jobsites', 'units', 'tf', 'updates', 'issues', 'mols', 'categories'
 var MAX_BYTES = 20 * 1024 * 1024;
 
 function doGet() {
-  return out_({ ok: true, app: 'rekondisi', guestAccess: true, version: '20261129-guest2', time: new Date().toISOString() });
+  return out_({ ok: true, app: 'rekondisi', guestAccess: true, version: '20261129-fast', time: new Date().toISOString() });
 }
 
 function doPost(e) {
@@ -44,6 +44,9 @@ function doPost(e) {
     if (op === 'whoami') return out_({ ok: true, email: who.email, id: who.id, role: role });
 
     if (op === 'state') {
+      // cepat: bila tidak ada perubahan sejak terakhir dimuat, jawab tanpa membaca file data
+      var pr = Number(PropertiesService.getScriptProperties().getProperty('rev') || 0);
+      if (req.rev && pr && Number(req.rev) === pr) return out_({ ok: true, rev: pr, same: true });
       var st = readState_();
       if (scope) return out_({ ok: true, rev: st.rev, data: filterState_(st.data, scope) });
       if (req.rev && Number(req.rev) === st.rev) return out_({ ok: true, rev: st.rev, same: true });
@@ -255,6 +258,13 @@ function checkScope_(data, A, o) {
    sehingga pencabutan dan kedaluwarsa langsung berlaku. */
 function guestRole_(share) {
   if (!/^[a-f0-9]{48}$/.test(String(share||''))) throw new Error('Link berbagi tidak berlaku');
+  var gc = CacheService.getScriptCache(), gk = 'gs_' + share, gh = gc.get(gk);
+  if (gh) return JSON.parse(gh);
+  var g = guestRoleFetch_(share);
+  gc.put(gk, JSON.stringify(g), 120);
+  return g;
+}
+function guestRoleFetch_(share) {
   var res=UrlFetchApp.fetch(SUPABASE_URL+'/rest/v1/rpc/monitoring_guest_scope',{
     method:'post',contentType:'application/json',
     headers:{apikey:SUPABASE_KEY},
