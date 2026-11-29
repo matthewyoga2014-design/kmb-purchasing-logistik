@@ -392,11 +392,13 @@ function gate(kind,msg){const g=$g("gate");g.hidden=false;const em=SESSION?.user
    :`<p>${msg}</p><p class="gmsg">Masuk sebagai <b>${em}</b></p><div class="gform"><button class="btn pr" type="button" onclick="location.reload()">Coba lagi</button><button class="btn" type="button" id="gSetBtn">Ganti URL Apps Script</button><button class="btn" type="button" id="gOut">Keluar</button></div>`;
   const f=$g("gForm");if(f){if(window.KMBOtp&&KMBOtp.hidePassword)KMBOtp.hidePassword($g("gPw"),{submit:f.querySelector("[type=submit]")});f.onsubmit=async e=>{e.preventDefault();const email=$g("gEm").value.trim().toLowerCase(),pw=$g("gPw").value;$g("gMsg").textContent="Memproses…";
     const r=pw?await SB.auth.signInWithPassword({email,password:pw}):await SB.auth.signInWithOtp({email,options:{emailRedirectTo:location.origin+location.pathname,shouldCreateUser:false}});
-    $g("gMsg").textContent=r.error?(/invalid login/i.test(r.error.message)?"Email atau password salah.":"Gagal masuk: "+r.error.message):pw?"Berhasil masuk…":"Kode masuk dikirim ke "+email+".";if(!pw&&!r.error&&window.KMBOtp)KMBOtp.prompt(SB,email,{emailRedirectTo:location.origin+location.pathname,shouldCreateUser:false})}}
+    if(r.error&&/signup|not allowed|not found|user.*exist/i.test(r.error.message)){const hub=new URL("../",location.href);hub.searchParams.set("e",email);$g("gMsg").innerHTML="Email <b>"+email+"</b> belum terdaftar di Portal Monitoring. Buka <b>link undangan</b> yang dikirim Pemilik (lewat WhatsApp/email) dan masuk dari sana dulu, atau <a href=\""+hub.href+"\">daftar lewat Pusat Monitoring</a>. Setelah itu web ini bisa dibuka.";return}
+    $g("gMsg").textContent=r.error?(/invalid login/i.test(r.error.message)?"Email atau password salah.":/rate|seconds/i.test(r.error.message)?"Terlalu sering meminta kode. Tunggu beberapa menit.":"Gagal masuk: "+r.error.message):pw?"Berhasil masuk…":"Kode masuk dikirim ke "+email+".";if(!pw&&!r.error&&window.KMBOtp)KMBOtp.prompt(SB,email,{emailRedirectTo:location.origin+location.pathname,shouldCreateUser:false})}}
   const s=$g("gSet");if(s)s.onsubmit=e=>{e.preventDefault();try{localStorage.setItem(LS,$g("gUrl").value.trim())}catch(_){}location.reload()};
   const sb=$g("gSetBtn");if(sb)sb.onclick=()=>gate("setup");
   const o=$g("gOut");if(o)o.onclick=()=>API.user.signOut()}
 async function start(){
+  {const q=new URLSearchParams(location.search);if(q.get('i')){const h=new URL('../',location.href);h.searchParams.set('i',q.get('i'));location.replace(h.href);return}}
   if(!window.supabase?.createClient){gate("error","Tidak bisa memuat layanan login. Periksa koneksi lalu muat ulang.");return}
   SB=window.supabase.createClient(SUPA.url,SUPA.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storageKey:"kta-web-auth"}});
   SESSION=(await SB.auth.getSession()).data.session;
