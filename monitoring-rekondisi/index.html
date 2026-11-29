@@ -413,7 +413,7 @@ async function start(){
   const openApp=()=>{$g("gate").hidden=true;readyRes();pollT=pollT||setInterval(()=>{if(!document.hidden)pull(false)},20000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)pull(false)})};
   const cached=loadCache(GUEST?'viewer-link@monitoring.local':SESSION.user?.email);
   if(cached&&cached.who&&cached.data){WHO=cached.who;REV=cached.rev||0;COLS.forEach(c=>STATE[c]=cached.data[c]||{});openApp();
-    call("whoami",{}).then(w=>{const ch=w.role!==WHO.role;WHO=w;saveCache();if(ch)location.reload();else pull(false)}).catch(e=>{if(e.code==="forbidden"||GUEST&&/dicabut|kedaluwarsa|tidak berlaku|tidak dikenal/i.test(e.message||"")){try{localStorage.removeItem(CK);if(GUEST)localStorage.removeItem("rk-guest")}catch(_){}location.reload()}})}
+    call("whoami",{}).then(w=>{const ch=w.role!==WHO.role;WHO=w;saveCache();if(ch)location.reload();else pull(true).catch(()=>{})}).catch(e=>{if(e.code==="forbidden"||GUEST&&/dicabut|kedaluwarsa|tidak berlaku|tidak dikenal/i.test(e.message||"")){try{localStorage.removeItem(CK);if(GUEST)localStorage.removeItem("rk-guest")}catch(_){}location.reload()}})}
   else{const gm=document.querySelector("#gBody .gmsg");if(gm)gm.textContent="Memuat data… (hanya saat pertama kali)";
     try{WHO=await call("whoami",{})}catch(e){if(GUEST){try{localStorage.removeItem('rk-guest')}catch(_){}gate("login","Link tanpa login ini sudah dicabut atau kedaluwarsa. Minta link baru ke Pemilik, atau masuk dengan akun.");return}gate("error",e.code==="forbidden"?"Web ini pribadi milik Pemilik. Akun ini belum diberi akses.":"Tidak bisa terhubung ke server: "+e.message);return}
     try{await pull(true)}catch(e){}saveCache();openApp()}}
