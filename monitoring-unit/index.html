@@ -3838,7 +3838,7 @@ function showUnitDocs(u){
   const byT=TAHAP.map(t=>({t,ds:ds.filter(d=>d.tahap===t.k)}));
   $("#dlgBody").innerHTML=`<div class="utahap">${byT.map(o=>`<span class="${o.ds.length?"ok":""}${o.t.k===tahap?" now":""}">${o.ds.length?"✓":"○"} ${esc(o.t.k)}${o.ds.length?` <b>${o.ds.length}</b>`:""}</span>`).join("")}</div>`+
     (ds.length?`<div class="gal">${ds.map(d=>`<div class="gi">
-      <a href="${esc(d.fileUrl)}" target="_blank" rel="noopener" class="gthumb">${isImg(d)?`<img loading="lazy" src="${thumb(d,600)}" alt="" onerror="this.style.opacity=0">`:`<span class="gdoc">${ic("box")}<b>${esc((d.fileName||"dokumen").split(".").pop().toUpperCase())}</b></span>`}</a>
+      <a href="${esc(d.fileUrl)}" target="_blank" rel="noopener" class="gthumb">${isImg(d)?`<img loading="lazy" src="${thumb(d,400)}" alt="" onerror="this.style.opacity=0">`:`<span class="gdoc">${ic("box")}<b>${esc((d.fileName||"dokumen").split(".").pop().toUpperCase())}</b></span>`}</a>
       <div class="gmeta"><b>${esc(d.tahap)} · ${d.tanggal?fmtDate(d.tanggal):fmtTime(d.waktu)}</b>
       ${d.lokasi?`<small>${ic("pin")}${esc(d.lokasi)}</small>`:""}${d.catatan?`<span>${esc(d.catatan)}</span>`:""}
       <small class="muted">${esc(d.fileName||"")} · ${esc(d.oleh||"")}</small>
@@ -4312,6 +4312,7 @@ function muPhotoRecords(u){return (S.dok||[]).filter(d=>u&&d.unitKode===u.kode&&
  &&d.fileId&&(/^image\/(jpeg|png|webp|gif)/i.test(String(d.mime||""))||/\.(png|jpe?g|webp)$/i.test(String(d.fileName||""))))
  .sort((a,b)=>String(b.waktu||"").localeCompare(String(a.waktu||"")));}
 function muPhotoImg(d,n){return /^[\w-]{12,}$/.test(String(d.fileId||""))?"https://drive.google.com/thumbnail?id="+encodeURIComponent(d.fileId)+"&sz=w"+n:"";}
+function muPhotoDrive(d){return /^[\w-]{12,}$/.test(String(d.fileId||""))?"https://drive.google.com/file/d/"+encodeURIComponent(d.fileId)+"/view":(/^https:\/\//.test(String(d.fileUrl||""))?String(d.fileUrl):"");}
 function muPhotoDownload(d){return /^[\w-]{12,}$/.test(String(d.fileId||""))?"https://drive.google.com/uc?export=download&id="+encodeURIComponent(d.fileId):String(d.fileUrl||"");}
 function muPhotoUnit(){return S.units.find(u=>u.id===MU_PHOTO.unitId);}
 function muPhotoClear(){for(const p of MU_PHOTO.selected)URL.revokeObjectURL(p.src);MU_PHOTO.selected=[];}
@@ -4325,7 +4326,7 @@ function muPhotoRender(){
  const photos=muPhotoRecords(u),write=canWrite&&SRC==="sheet";
  $("#muPhotoTitle").textContent="Foto Dokumentasi · "+u.kode;
  $("#muPhotoSub").textContent=projKode(u.projectId)+" · "+u.tipe;
- $("#muPhotoInfo").textContent=write?"ⓘ Bisa pilih banyak file JPG atau PNG, lalu unggah ke Google Drive.":canWrite?"ⓘ Hubungkan Google Sheets agar foto dapat diunggah.":"ⓘ Pelihat bisa membuka dan mengunduh foto tersimpan.";
+ $("#muPhotoInfo").textContent=write?"ⓘ Bisa pilih banyak file JPG atau PNG, lalu unggah ke Google Drive. Klik foto untuk membukanya di Google Drive.":canWrite?"ⓘ Hubungkan Google Sheets agar foto dapat diunggah.":"ⓘ Klik foto untuk membukanya di Google Drive.";
  $("#muPhotoUploader").hidden=!write||!!MU_PHOTO.view;
  const chosen=$("#muPhotoSelected");
  chosen.innerHTML=MU_PHOTO.selected.map((p,i)=>'<span class="mu-photo-picked"><img src="'+esc(p.src)+'" alt=""><b title="'+esc(p.file.name)+'">'+esc(p.file.name)+'</b><button type="button" data-muph-remove="'+i+'"'+(MU_PHOTO.busy?" disabled":"")+'>×</button></span>').join("");
@@ -4335,7 +4336,7 @@ function muPhotoRender(){
  const legacy=muDetails(u).foto;
  const g=$("#muPhotoGallery");g.hidden=!!MU_PHOTO.view;
  g.innerHTML='<div class="mu-photo-listtitle"><b>Foto tersimpan</b><span>'+photos.length+' foto</span></div>'+
-  (photos.length?'<div class="mu-photo-grid">'+photos.map(d=>'<article class="mu-photo-card"><button type="button" data-muph-view="'+esc(d.id)+'"><img loading="lazy" src="'+esc(muPhotoImg(d,520))+'" alt="'+esc(d.fileName||"Foto Unit")+'"></button><small title="'+esc(d.fileName||"")+'">'+esc(d.fileName||"Foto unit")+'</small><nav><button type="button" data-muph-view="'+esc(d.id)+'">Lihat</button><a href="'+esc(muPhotoDownload(d))+'" target="_blank" rel="noopener noreferrer" download="'+esc(d.fileName||"foto.jpg")+'">Unduh ↓</a></nav></article>').join("")+'</div>':'<p class="mu-photo-empty">Belum ada foto untuk unit ini.</p>')+
+  (photos.length?'<div class="mu-photo-grid">'+photos.map(d=>'<article class="mu-photo-card"><button type="button" data-muph-view="'+esc(d.id)+'" title="Buka di Google Drive"><img loading="lazy" src="'+esc(muPhotoImg(d,360))+'" alt="'+esc(d.fileName||"Foto Unit")+'"></button><small title="'+esc(d.fileName||"")+'">'+esc(d.fileName||"Foto unit")+'</small><nav><button type="button" data-muph-view="'+esc(d.id)+'">Lihat</button><a href="'+esc(muPhotoDownload(d))+'" target="_blank" rel="noopener noreferrer" download="'+esc(d.fileName||"foto.jpg")+'">Unduh ↓</a></nav></article>').join("")+'</div>':'<p class="mu-photo-empty">Belum ada foto untuk unit ini.</p>')+
   (/^https:\/\//i.test(legacy)?'<small>Foto lama: <a href="'+esc(legacy)+'" target="_blank" rel="noopener noreferrer">Buka tautan lama →</a></small>':"");
  const preview=$("#muPhotoPreview"),selected=photos.find(d=>d.id===MU_PHOTO.view);
  preview.hidden=!selected;
@@ -4364,7 +4365,7 @@ document.addEventListener("click",e=>{
  const b=e.target.closest("[data-unit-photo]");if(b){e.preventDefault();muPhotoOpen(b.dataset.unitPhoto);return;}
  if(e.target.closest("[data-muph-close]")){if(MU_PHOTO.busy)return toast("Foto masih diunggah.");$("#muPhotoDlg").close();muPhotoClear();return;}
  const rm=e.target.closest("[data-muph-remove]");if(rm&&!MU_PHOTO.busy){const i=Number(rm.dataset.muphRemove);URL.revokeObjectURL(MU_PHOTO.selected[i].src);MU_PHOTO.selected.splice(i,1);muPhotoRender();return;}
- const v=e.target.closest("[data-muph-view]");if(v){MU_PHOTO.view=v.dataset.muphView;muPhotoRender();return;}
+ const v=e.target.closest("[data-muph-view]");if(v){ /* buka langsung di Google Drive (tidak dimuat besar di web) */ const u=muPhotoUnit(), d=u&&muPhotoRecords(u).find(x=>x.id===v.dataset.muphView), url=d&&muPhotoDrive(d); if(url){ window.open(url,"_blank","noopener"); } else { MU_PHOTO.view=v.dataset.muphView; muPhotoRender(); } return;}
  if(e.target.closest("[data-muph-back]")){MU_PHOTO.view="";muPhotoRender();}
 });
 $("#muPhotoDlg").addEventListener("cancel",e=>{if(MU_PHOTO.busy){e.preventDefault();toast("Unggahan masih berjalan.");}else muPhotoClear();});
@@ -5617,7 +5618,7 @@ function showGallery(kirimId,tahap){
   const ds=docsOf(kirimId,tahap).slice().sort((a,b)=>String(b.tanggal||b.waktu).localeCompare(String(a.tanggal||a.waktu)));
   openForm({title:`${t.k} · ${k.tipe}`,desc:t.tip,fields:[],ok:canWrite?"Upload bukti":"Tutup",onSubmit:()=>{ if(canWrite){ setTimeout(()=>openUpload({kirimId,tahap}),0); } }});
   $("#dlgBody").innerHTML=ds.length?`<div class="gal">${ds.map(d=>`<div class="gi">
-      <a href="${esc(d.fileUrl)}" target="_blank" rel="noopener" class="gthumb">${isImg(d)?`<img loading="lazy" src="${thumb(d,600)}" alt="" onerror="this.style.opacity=0">`:`<span class="gdoc">${ic("box")}<b>${esc((d.fileName||"dokumen").split(".").pop().toUpperCase())}</b></span>`}</a>
+      <a href="${esc(d.fileUrl)}" target="_blank" rel="noopener" class="gthumb">${isImg(d)?`<img loading="lazy" src="${thumb(d,400)}" alt="" onerror="this.style.opacity=0">`:`<span class="gdoc">${ic("box")}<b>${esc((d.fileName||"dokumen").split(".").pop().toUpperCase())}</b></span>`}</a>
       <div class="gmeta"><b>${d.tanggal?fmtDate(d.tanggal):fmtTime(d.waktu)}${d.unitKode?` · <span class="plate">${esc(d.unitKode)}</span>`:""}</b>
       ${d.lokasi?`<small>${ic("pin")}${esc(d.lokasi)}</small>`:""}${d.catatan?`<span>${esc(d.catatan)}</span>`:""}
       <small class="muted">${esc(d.fileName||"")} · ${esc(d.oleh||"")}</small>

@@ -2426,6 +2426,8 @@ async function openFromDrive(id, name) {
     return true;
   }
   const did = encodeURIComponent(link.drive_id);
+  // buka langsung di Google Drive (tab baru) supaya web tetap ringan; bila popup diblokir, tampil di sini seperti biasa
+  { const w = window.open('https://drive.google.com/file/d/' + did + (IS_OWNER || DL ? '/view' : '/preview'), '_blank'); if (w) { try { w.opener = null; } catch (e) {} const vv = document.getElementById('viewer'); if (vv) vv.hidden = true; return true; } }
   const dl = document.getElementById('vDl');
   if (dl) { if (IS_OWNER) { dl.disabled = false; dl.textContent = 'Buka di Drive'; dl.onclick = () => window.open('https://drive.google.com/file/d/' + did + '/view', '_blank', 'noopener'); } else dl.remove(); }
   const em = (WEB.user && WEB.user.email) || '';
