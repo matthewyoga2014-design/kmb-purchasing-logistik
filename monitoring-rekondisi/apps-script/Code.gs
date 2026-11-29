@@ -26,7 +26,7 @@ var COLS = ['jobsites', 'units', 'tf', 'updates', 'issues', 'mols', 'categories'
 var MAX_BYTES = 20 * 1024 * 1024;
 
 function doGet() {
-  return out_({ ok: true, app: 'rekondisi', guestAccess: true, version: '20261129-fast', time: new Date().toISOString() });
+  return out_({ ok: true, app: 'rekondisi', guestAccess: true, version: '20261129-fast2', time: new Date().toISOString() });
 }
 
 function doPost(e) {
@@ -39,7 +39,7 @@ function doPost(e) {
     var canWrite = role === 'owner' || role === 'editor';
     var op = req.op;
     // akses per project (jobsite) yang dicentang Pemilik di Pengaturan
-    var scope = guest ? (guest.scope && guest.scope.length ? guest.scope : null) : (role === 'owner' ? null : scope_(who.email, req.token));
+    var scope = guest ? (guest.scope && guest.scope.length ? guest.scope.reduce(function (o, id) { o[id] = true; return o; }, {}) : null) : (role === 'owner' ? null : scope_(who.email, req.token));
 
     if (op === 'whoami') return out_({ ok: true, email: who.email, id: who.id, role: role });
 
