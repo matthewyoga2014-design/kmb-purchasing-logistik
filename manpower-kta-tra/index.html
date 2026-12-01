@@ -534,6 +534,8 @@ body.ofull .orgwrap { height: calc(100vh - 128px); }
 .orgroot.dropbefore, .orgroot.dropafter, .orgroot.dropok { border-radius: 18px; }
 .onode.sec[data-rsec] { cursor: grab; user-select: none; -webkit-user-select: none; touch-action: none; }
 .outlbl[data-outmv] { cursor: grab; user-select: none; touch-action: none; }
+.outsub { text-align: center; margin: 14px auto 8px; font-size: 11px; font-weight: 800; letter-spacing: .08em; padding: 4px 12px; border-radius: 999px; width: max-content; }
+.outsub.ah { background: #FEF3C7; color: #92400E; } .outsub.am { background: #DBEAFE; color: #1E40AF; }
 .outlbl .grip { font-style: normal; margin-right: 6px; color: var(--primary-2); }
 @media print { .outlbl .grip { display: none; } }
 #dropLine { position: fixed; z-index: 95; pointer-events: none; background: #10B981; border-radius: 4px; box-shadow: 0 0 0 3px rgba(16,185,129,.25), 0 0 14px rgba(16,185,129,.6); }
@@ -3221,7 +3223,13 @@ function orgChart(D) {
     }).filter(Boolean);
     secRow = br.length ? `<ul class="tier secs">${br.join('')}</ul>` : '';
   }
-  const outBlk = outs.length ? `<div class="orgroot out"><div class="outlbl" ${CAN_EDIT ? 'data-outmv="1" title="Seret untuk memindahkan kotak ini ke kiri / kanan / bawah struktur"' : ''}>${CAN_EDIT ? '<i class="grip">⠿</i>' : ''}Di luar Struktur Organisasi (SO)${(() => { try { if (!bothAreas(P)) return ''; const ar = [...new Set(outs.flatMap((s) => s.groups.flatMap((g) => g.list)).map(areaOf))]; return ar.length ? ' · KTA - TRA ' + ar.join(' & ') : ''; } catch (e) { return ''; } })()}</div><div class="tiers"><ul class="tier secs">${outs.map(secLi).join('')}</ul></div></div>` : '';
+  // Di luar SO mengikuti project-nya (Hauling / Mining): pilih "Hauling saja" -> hanya Di luar SO milik Hauling, dst.
+  const outGrp = bothAreas(P)
+    ? ['Hauling', 'Mining'].filter((a) => ui.oarea === 'semua' || ui.oarea === a)
+      .map((a) => ({ a, list: orgSections(P.filter((p) => areaOf(p) === a)).filter((s) => !isTop(s) && secOut(s.name)).filter((s) => ui.osec === 'semua' || s.name === ui.osec) }))
+      .filter((g) => g.list.length)
+    : (outs.length ? [{ a: null, list: outs }] : []);
+  const outBlk = outGrp.length ? `<div class="orgroot out"><div class="outlbl" ${CAN_EDIT ? 'data-outmv="1" title="Seret untuk memindahkan kotak ini ke kiri / kanan / bawah struktur"' : ''}>${CAN_EDIT ? '<i class="grip">⠿</i>' : ''}Di luar Struktur Organisasi (SO)${outGrp.length === 1 && outGrp[0].a ? ' · KTA - TRA ' + outGrp[0].a : ''}</div>${outGrp.map((g) => `${outGrp.length > 1 ? `<div class="outsub ${g.a === 'Mining' ? 'am' : 'ah'}">KTA - TRA ${g.a.toUpperCase()}</div>` : ''}<div class="tiers"><ul class="tier secs">${g.list.map(secLi).join('')}</ul></div>`).join('')}</div>` : '';
   const main = areaMode ? (secRow || G.length ? `<div class="orgroot">${G.length && ui.osec === 'semua' ? tiersHtml(G, M, secRow) : `<div class="tiers">${secRow}</div>`}</div>` : '') : ui.osec !== 'semua' ? (secRow ? `<div class="orgroot">${tiersHtml([], M, secRow)}</div>` : '') : `<div class="orgroot">${top.length ? tiersHtml(top, M, secRow) : `<div class="tiers">${secRow}</div>`}</div>`;
   return `<div class="org pos-${['left', 'bottom'].includes(DATA.orgOutPos) ? DATA.orgOutPos : 'right'}">${main}${outBlk}</div>`;
 }
