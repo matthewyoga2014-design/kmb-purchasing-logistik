@@ -180,14 +180,19 @@ Deno.serve(async (req) => {
           seen.push({ storage_id: f.id, state: r.site_id, cand: r.data?._nama || r.pkey, jabatan: KARYAWAN, name: f.name || String(f.id).split("/").pop(), last_seen: now });
         }
       }
-      if (seen.length) await admin.from("kta_drive_files").upsert(seen, { onConflict: "storage_id" });
+      // satu berkas bisa tercatat di 2 data (mis. data lama "mbj" yang sudah digabung ke KTA-TRA "main"):
+      // simpan sekali saja, utamakan data yang masih dipakai (bukan cadangan mbj). Tanpa ini upsert gagal total.
+      const uniq = new Map<string, Record<string, unknown>>();
+      for (const s of seen) { const k = String(s.storage_id); const o = uniq.get(k); if (!o || (o.state === "mbj" && s.state !== "mbj")) uniq.set(k, s); }
+      const seenU = [...uniq.values()];
+      if (seenU.length) { const { error: ue } = await admin.from("kta_drive_files").upsert(seenU, { onConflict: "storage_id" }); if (ue) console.log("registry upsert", ue.message); }
       // 2) Drive menyimpan semua berkas di arsip.
       //    Editor menghapus pelamar di web -> berkas tetap di Drive.
       //    Pemilik klik "Hapus berkas tidak aktif" -> purge_at diisi (atau objek storage dihapus sebelum pindah ke Drive)
       //    -> baris arsip dihapus -> ikut hilang dari Drive.
       //    Berkas yang sudah aman di Drive (drive_id terkonfirmasi > 1 jam) dihapus dari Supabase Storage (offloaded_at),
       //    lalu dibuka langsung dari Google Drive. Baris arsipnya TIDAK dihapus.
-      const { data: reg, error: re } = await admin.from("kta_drive_files").select("storage_id,state,cand,jabatan,name,drive_id,drive_at,drive_seen_at,shared_to,offloaded_at,purge_at");
+      const { data: reg, error: re } = await admin.from("kta_drive_files").select("storage_id,state,cand,jabatan,name,drive_id,drive_at,drive_seen_at,shared_to,dl_to,offloaded_at,purge_at,first_seen");
       if (re || !Array.isArray(reg)) return json({ ok: false, error: "registry" }, 500);
       const { data: objs, error: oe } = await admin.rpc("kta_storage_names");
       if (oe || !Array.isArray(objs)) return json({ ok: false, error: "storage_list" }, 500);
@@ -198,12 +203,36 @@ Deno.serve(async (req) => {
       if (purgeLive.length) await admin.storage.from("kta-web-docs").remove(purgeLive);
       if (gone.length) await admin.from("kta_drive_files").delete().in("storage_id", gone);
       const keep = reg.filter((x) => !gone.includes(x.storage_id));
+      // siapa yang boleh melihat tiap berkas di Drive (Editor portal itu; per berkas, bukan per folder)
+      const { data: vw } = await admin.rpc("kta_drive_viewers");
+      const viewers: Record<string, string[]> = {};
+      for (const v of (vw || []) as { state: string; emails: string[] }[]) viewers[v.state] = (v.emails || []).map((e) => String(e).toLowerCase());
+      // Editor yang diberi izin Download di Pengaturan -> boleh mengunduh berkas di Drive
+      const { data: dlr } = await admin.rpc("kta_drive_dl");
+      const dls: Record<string, string[]> = {};
+      for (const v of (dlr || []) as { state: string; emails: string[] }[]) dls[v.state] = (v.emails || []).map((e) => String(e).toLowerCase());
+      // email yang selalu ditolak Google Drive (bukan akun Google): sudah dicoba di >=3 berkas lama tapi tidak pernah berhasil.
+      // Email seperti ini hanya dicoba ulang di 1 berkas per putaran, supaya tidak menghabiskan jatah berbagi dan memenuhi log.
+      const tnow0 = Date.now();
+      const tried: Record<string, number> = {}, ok: Record<string, number> = {};
+      for (const x of reg) {
+        const have = (x.shared_to || []).map((e: string) => String(e).toLowerCase());
+        have.forEach((e: string) => { ok[e] = (ok[e] || 0) + 1; });
+        if (x.drive_id && x.drive_at && tnow0 - Date.parse(x.drive_at) > 1800e3) (viewers[x.state] || []).forEach((e) => { if (!have.includes(e)) tried[e] = (tried[e] || 0) + 1; });
+      }
+      const noGoogle = new Set(Object.keys(tried).filter((e) => tried[e] >= 3 && !ok[e]));
+      const retried = new Set<string>();
+      if (noGoogle.size) console.log("tidak bisa dibagikan (bukan akun Google?)", [...noGoogle].join(", "));
+      // semua Editor yang terdaftar sudah bisa membuka berkas ini di Drive?
+      const allShared = (x: any) => { const have = (x.shared_to || []).map((e: string) => String(e).toLowerCase()); return (viewers[x.state] || []).every((e) => have.includes(e)); };
       // 3) pindahkan berkas yang sudah aman di Drive keluar dari Supabase Storage (maks 100 per putaran)
+      //    Hanya bila SEMUA Editor sudah punya akses Drive-nya. Bila Drive gagal membagikan ke salah satu email
+      //    (mis. email yang bukan akun Google), salinan di web tetap disimpan supaya Editor itu masih bisa membukanya.
       const { data: ofs } = await admin.from("kta_private_settings").select("value").eq("name", "drive_offload").maybeSingle();
       const tnow = Date.now();
       if (ofs && ofs.value === "on") {
         const ready = keep.filter((x) => live.has(x.storage_id) && !x.offloaded_at && x.drive_id && x.drive_at && x.drive_seen_at &&
-          tnow - Date.parse(x.drive_at) > 3600e3 && tnow - Date.parse(x.drive_seen_at) < 2 * 3600e3).slice(0, 100);
+          tnow - Date.parse(x.drive_at) > 3600e3 && tnow - Date.parse(x.drive_seen_at) < 2 * 3600e3 && allShared(x)).slice(0, 100);
         if (ready.length) {
           const ids = ready.map((x) => x.storage_id);
           const { error: rmErr } = await admin.storage.from("kta-web-docs").remove(ids);
@@ -214,10 +243,26 @@ Deno.serve(async (req) => {
           }
         }
       }
-      // 4) siapa yang boleh melihat tiap berkas di Drive (Editor portal itu; per berkas, bukan per folder)
-      const { data: vw } = await admin.rpc("kta_drive_viewers");
-      const viewers: Record<string, string[]> = {};
-      for (const v of (vw || []) as { state: string; emails: string[] }[]) viewers[v.state] = (v.emails || []).map((e) => String(e).toLowerCase());
+      // 4) daftar berkas untuk Apps Script
+      //    Nama berkas di satu folder Drive harus unik: Apps Script mencatat berkas per (folder, nama), jadi bila dua berkas
+      //    bernama sama (mis. pelamar dipindah ke posisi lain lalu berkasnya diunggah ulang, atau berkas diganti dengan
+      //    nama yang sama), salah satunya tidak pernah disalin ke Drive dan terus tampil dari web.
+      //    Berkas yang lebih dulu ada memakai nama asli; berikutnya diberi akhiran pendek yang tetap, mis. "CV (b5703e).pdf".
+      const folderOf = (x: any) => x.state + "|" + (x.jabatan === KARYAWAN ? KARYAWAN + "|" + x.cand : "P|" + x.cand + " - " + x.jabatan);
+      const nameKey = (x: any) => folderOf(x) + "|" + String(x.name || "").trim().toLowerCase();
+      const byName = new Map<string, any[]>();
+      for (const x of keep) { const k = nameKey(x); (byName.get(k) || byName.set(k, []).get(k)!).push(x); }
+      const outName = new Map<string, string>();
+      for (const g of byName.values()) {
+        if (g.length < 2) continue;
+        g.sort((a, b) => String(a.first_seen || "").localeCompare(String(b.first_seen || "")) || String(a.storage_id).localeCompare(String(b.storage_id)));
+        g.slice(1).forEach((x) => {
+          const n = String(x.name || ""), tag = " (" + String(x.storage_id).split("/").pop()!.replace(/[^A-Za-z0-9]/g, "").slice(0, 6) + ")";
+          const dot = n.lastIndexOf(".");
+          outName.set(x.storage_id, dot > 0 ? n.slice(0, dot) + tag + n.slice(dot) : n + tag);
+        });
+      }
+      let dlBudget = 40;
       const out: unknown[] = [];
       for (const x of keep) {
         let url: string | null = null;
@@ -228,10 +273,16 @@ Deno.serve(async (req) => {
         }
         const want = viewers[x.state] || [];
         const have = (x.shared_to || []).map((e: string) => String(e).toLowerCase());
-        out.push({ state: x.state, cand: x.cand, jabatan: x.jabatan, name: x.name, id: x.storage_id, url, group: x.jabatan === KARYAWAN ? KARYAWAN : "Berkas Pelamar",
-          drive_id: x.drive_id || null, viewers: want, add: want.filter((e) => !have.includes(e)), remove: have.filter((e) => !want.includes(e)) });
+        const dl = (dls[x.state] || []).filter((e) => want.includes(e));
+        const dlHave = (x.dl_to || []).map((e: string) => String(e).toLowerCase());
+        const add = want.filter((e) => { if (have.includes(e)) return false; if (!noGoogle.has(e)) return true; if (retried.has(e) || !x.drive_id) return false; retried.add(e); return true; });
+        let dlAdd = dl.filter((e) => !dlHave.includes(e)), dlRemove = dlHave.filter((e) => !dl.includes(e));
+        if (x.drive_id && (dlAdd.length || dlRemove.length)) { if (dlBudget > 0) dlBudget--; else { dlAdd = []; dlRemove = []; } }
+        out.push({ state: x.state, cand: x.cand, jabatan: x.jabatan, name: outName.get(x.storage_id) || x.name, id: x.storage_id, url, group: x.jabatan === KARYAWAN ? KARYAWAN : "Berkas Pelamar",
+          drive_id: x.drive_id || null, viewers: want, add, remove: have.filter((e) => !want.includes(e)),
+          dl, dl_to: dlHave, dlAdd, dlRemove });
       }
-      return json({ ok: true, v: 2, files: out });
+      return json({ ok: true, v: 2, dl: true, files: out });
     }
     if (body.op === "drivedone") {
       // Apps Script melaporkan ID Google Drive tiap berkas + email yang sudah diberi akses Pelihat
@@ -248,6 +299,7 @@ Deno.serve(async (req) => {
           const c = byId[String(f?.id || "")];
           if (!c || !f.drive_id || !/^[A-Za-z0-9_-]{10,}$/.test(String(f.drive_id))) return;
           const patch: Record<string, unknown> = { drive_id: String(f.drive_id), drive_seen_at: at, shared_to: Array.isArray(f.shared_to) ? f.shared_to.map((e: string) => String(e).toLowerCase()) : [] };
+          if (Array.isArray(f.dl_to)) patch.dl_to = f.dl_to.map((e: string) => String(e).toLowerCase());
           if (!c.drive_at || c.drive_id !== String(f.drive_id)) patch.drive_at = at; // berkas Drive baru -> tunggu 1 jam lagi sebelum dihapus dari Supabase
           const { error } = await admin.from("kta_drive_files").update(patch).eq("storage_id", String(f.id));
           if (!error) n++;
