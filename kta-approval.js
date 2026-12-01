@@ -147,8 +147,20 @@
     return v;
   }
   function stripMeta(d) { const x = Object.assign({}, d || {}); delete x.meta; return x; }
-  A.stageOps = () => (A.stage && A.base) ? diffDoc(A.base, A.stage) : [];
-  function stageCount() { if (!A.stage || !A.base) return 0; const n = diffDoc(A.base, A.stage).length + topKeys(A.base, A.stage).length; return n || (same(stripMeta(A.base), stripMeta(A.stage)) ? 0 : 1); }
+  // hasil perbandingan disimpan per pasangan (base, stage): dulu dihitung ulang di SETIAP klik di halaman
+  // (penjaga "keluar sebelum simpan"), sehingga halaman terasa berat selama ada perubahan yang belum disimpan.
+  const SC = { b: null, s: null, ops: null, n: 0 };
+  function stageMemo() {
+    if (SC.b !== A.base || SC.s !== A.stage) {
+      SC.b = A.base; SC.s = A.stage;
+      SC.ops = diffDoc(A.base, A.stage);
+      const n = SC.ops.length + topKeys(A.base, A.stage).length;
+      SC.n = n || (same(stripMeta(A.base), stripMeta(A.stage)) ? 0 : 1);
+    }
+    return SC;
+  }
+  A.stageOps = () => (A.stage && A.base) ? stageMemo().ops.slice() : [];
+  function stageCount() { if (!A.stage || !A.base) return 0; return stageMemo().n; }
   A.stageCount = stageCount;
   const who = () => token() ? 'link:' + token().slice(0, 12) : myEmail();
   const stKey = () => 'kta-stage:' + WEB_ID;
@@ -176,7 +188,7 @@
     let reopen = null; try { reopen = sessionStorage.getItem('mp5-cands'); sessionStorage.removeItem('mp5-cands'); } catch (e) {}
     A.stage = next; if (!A.stageAt) A.stageAt = Date.now();
     if (!stageCount()) clearStage(); else storeStage();
-    bypass = true; try { _setState(next); } finally { bypass = false; }
+    bypass = true; try { _setState(clone(next)); } finally { bypass = false; }   // salinan: perubahan langsung pada DATA tidak ikut mengubah stage
     const n = stageCount();
     say(n ? (okMsg ? okMsg.replace(/\.$/, '') + ', ' : '') + `belum disimpan (${n} perubahan). Klik Simpan di kanan atas.` : 'Tidak ada perubahan.');
     if (reopen !== null && DATA.positions[+reopen] && typeof openCands === 'function') setTimeout(() => openCands(+reopen), 60);

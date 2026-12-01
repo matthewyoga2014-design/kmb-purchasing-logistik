@@ -261,9 +261,11 @@
   }
   function rkRows(d) {
     const P = (d && Array.isArray(d.positions)) ? d.positions : [], m = new Map();
+    // posisi Di luar SO dipisah ke baris sendiri (mis. "Senior Mekanik (Di luar SO)"), diletakkan paling bawah
+    const outSO = (p) => { try { if (typeof secOut === 'function') return !!secOut(p.section); } catch (e) {} return /luar\s*so|non[\s-]*so/i.test(p.section || ''); };
     P.forEach((p) => {
-      const j = String(p.jabatan || '').trim() || '-';
-      const r = m.get(j) || { j, plan: 0, act: 0, filled: [], repl: [], ket: [], nOpen: 0 }; m.set(j, r);
+      const j0 = String(p.jabatan || '').trim() || '-', o = outSO(p), j = o ? j0 + ' (Di luar SO)' : j0;
+      const r = m.get(j) || { j, out: o, plan: 0, act: 0, filled: [], repl: [], ket: [], nOpen: 0 }; m.set(j, r);
       r.plan++;
       const nm = String(p.nama || '').trim() || '-', vac = /^vacant$/i.test(nm);
       const hold = /^hold$/i.test(String(p.status || '').trim());
@@ -272,7 +274,7 @@
       if (!vac) (open ? r.repl : r.filled).push(nm);
       if (open) { r.nOpen++; r.ket.push({ lbl: vac ? 'Vacant' : nm + ' (diganti)', hold, ptk: p.ptk ? (/^ptk/i.test(p.ptk) ? '' : 'PTK ') + p.ptk : '', lines: (hold ? [{ k: 'hold', t: 'HOLD · rekrutmen ditunda' }] : []).concat(rkKet(p)) }); }
     });
-    return [...m.values()].map((r, i) => ({ r, i, k: rkRank(r.j) })).sort((a, b) => a.k - b.k || a.i - b.i).map(({ r }) => {
+    return [...m.values()].map((r, i) => ({ r, i, k: rkRank(r.j) + (r.out ? 100 : 0) })).sort((a, b) => a.k - b.k || a.i - b.i).map(({ r }) => {
       const vac = r.plan - r.act;
       // Nama: kalau ada vacant cukup "N Vacant" (+ nama yang akan diganti); yang sudah terisi pindah ke Keterangan
       const names = vac ? [{ t: vac + ' Vacant', red: true }].concat(r.repl.map((n) => ({ t: n, red: true })))
