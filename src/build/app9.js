@@ -17,7 +17,7 @@ function viewerEl() {
 async function openFromDrive(id, name) {
   if (typeof WEB === 'undefined' || !WEB.sb) return false;
   let link = null;
-  try { const r = await WEB.sb.rpc('kta_drive_link', { p_storage_id: id }); link = (r.data || [])[0] || null; } catch (e) { link = null; }
+  try { const r = await WEB.sb.rpc('kta_drive_link', { p_storage_id: id, p_token: (typeof SHARE_KEY !== 'undefined' && SHARE_KEY) || null }); link = (r.data || [])[0] || null; } catch (e) { link = null; }
   if (!link || !link.drive_id) return false;
   const body = document.getElementById('vBody');
   if (!link.shared) {

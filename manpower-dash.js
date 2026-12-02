@@ -1039,7 +1039,7 @@
       const w = window.open('', '_blank');   // dibuka saat klik supaya tidak diblokir pop-up
       try { if (w) w.document.write('<title>Membuka…</title><p style="font:15px system-ui,sans-serif;padding:24px;color:#444">Membuka berkas di Google Drive…</p>'); } catch (e) {}
       let link = null;
-      try { const r = await WEB.sb.rpc('kta_drive_link', { p_storage_id: id }); link = (r.data || [])[0] || null; } catch (e) { link = null; }
+      try { const r = await WEB.sb.rpc('kta_drive_link', { p_storage_id: id, p_token: (typeof SHARE_KEY !== 'undefined' && SHARE_KEY) || null }); link = (r.data || [])[0] || null; } catch (e) { link = null; }
       if (link && link.drive_id && (owner || link.shared)) {
         const u = 'https://drive.google.com/file/d/' + encodeURIComponent(link.drive_id) + '/view';
         if (w) { try { w.opener = null; } catch (e) {} w.location.href = u; } else window.open(u, '_blank', 'noopener');

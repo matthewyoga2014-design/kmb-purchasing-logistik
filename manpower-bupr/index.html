@@ -2415,7 +2415,7 @@ function viewerEl() {
 async function openFromDrive(id, name) {
   if (typeof WEB === 'undefined' || !WEB.sb) return false;
   let link = null;
-  try { const r = await WEB.sb.rpc('kta_drive_link', { p_storage_id: id }); link = (r.data || [])[0] || null; } catch (e) { link = null; }
+  try { const r = await WEB.sb.rpc('kta_drive_link', { p_storage_id: id, p_token: (typeof SHARE_KEY !== 'undefined' && SHARE_KEY) || null }); link = (r.data || [])[0] || null; } catch (e) { link = null; }
   if (!link || !link.drive_id) return false;
   const body = document.getElementById('vBody');
   if (!link.shared) {
@@ -4761,7 +4761,7 @@ try { const f = sessionStorage.getItem('mp5-flash'); if (f) { sessionStorage.rem
   }, true);
   try { after(); } catch (e) {}
 })();
-</script><!--/permx--><script src="../spreadsheet-inline.js?v=20261125c"></script><script src="../unit-population-detail.js?v=20261123k"></script><script src="../mp-private.js?v=20261128c"></script><script src="../mp-cols.js?v=20261128c"></script><script src="../activity-log.js?v=20261123k" data-kind="manpower"></script><script src="../otp-login.js?v=20261123k"></script><script src="../form-data-karyawan.js?v=20261123k"></script><script src="../candidate-resume.js?v=20261123k"></script><script src="../manpower-dash.js?v=20261202a"></script><script id="portal-name-sync">
+</script><!--/permx--><script src="../spreadsheet-inline.js?v=20261125c"></script><script src="../unit-population-detail.js?v=20261123k"></script><script src="../mp-private.js?v=20261128c"></script><script src="../mp-cols.js?v=20261128c"></script><script src="../activity-log.js?v=20261123k" data-kind="manpower"></script><script src="../otp-login.js?v=20261123k"></script><script src="../form-data-karyawan.js?v=20261123k"></script><script src="../candidate-resume.js?v=20261123k"></script><script src="../manpower-dash.js?v=20261202b"></script><script id="portal-name-sync">
 // Nama portal mengikuti "Edit nama portal" di Monitoring MPP Achievement (tabel portal_display_settings).
 (function () {
   var KEY = 'portal-name:' + 'bupr';
