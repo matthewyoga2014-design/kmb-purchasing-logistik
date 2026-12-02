@@ -220,7 +220,10 @@ Deno.serve(async (req) => {
         have.forEach((e: string) => { ok[e] = (ok[e] || 0) + 1; });
         if (x.drive_id && x.drive_at && tnow0 - Date.parse(x.drive_at) > 1800e3) (viewers[x.state] || []).forEach((e) => { if (!have.includes(e)) tried[e] = (tried[e] || 0) + 1; });
       }
-      const noGoogle = new Set(Object.keys(tried).filter((e) => tried[e] >= 3 && !ok[e]));
+      // Alamat Gmail selalu akun Google -> tidak pernah dianggap "bukan akun Google" (dulu Editor baru langsung tergolong di sini
+      // karena belum punya akses di berkas lama mana pun, lalu dilewati tapi tercatat seolah sudah dibagikan).
+      const isGmail = (e: string) => /@(gmail|googlemail)\.com$/i.test(e);
+      const noGoogle = new Set(Object.keys(tried).filter((e) => !isGmail(e) && tried[e] >= 3 && !ok[e]));
       const retried = new Set<string>();
       if (noGoogle.size) console.log("tidak bisa dibagikan (bukan akun Google?)", [...noGoogle].join(", "));
       // semua Editor yang terdaftar sudah bisa membuka berkas ini di Drive?
@@ -278,8 +281,11 @@ Deno.serve(async (req) => {
         const add = want.filter((e) => { if (have.includes(e)) return false; if (!noGoogle.has(e)) return true; if (retried.has(e) || !x.drive_id) return false; retried.add(e); return true; });
         let dlAdd = dl.filter((e) => !dlHave.includes(e)), dlRemove = dlHave.filter((e) => !dl.includes(e));
         if (x.drive_id && (dlAdd.length || dlRemove.length)) { if (dlBudget > 0) dlBudget--; else { dlAdd = []; dlRemove = []; } }
+        // Apps Script menganggap email di "viewers" yang tidak ada di "add" SUDAH punya akses. Email yang sengaja dilewati
+        // (bukan akun Google) jangan dikirim sebagai viewer, supaya tidak tercatat seolah sudah dibagikan.
+        const skipped = want.filter((e) => !have.includes(e) && !add.includes(e));
         out.push({ state: x.state, cand: x.cand, jabatan: x.jabatan, name: outName.get(x.storage_id) || x.name, id: x.storage_id, url, group: x.jabatan === KARYAWAN ? KARYAWAN : "Berkas Pelamar",
-          drive_id: x.drive_id || null, viewers: want, add, remove: have.filter((e) => !want.includes(e)),
+          drive_id: x.drive_id || null, viewers: want.filter((e) => !skipped.includes(e)), add, remove: have.filter((e) => !want.includes(e)),
           dl, dl_to: dlHave, dlAdd, dlRemove });
       }
       return json({ ok: true, v: 2, dl: true, files: out });
