@@ -980,7 +980,12 @@
     const html = `<div class="kta-banner or" id="ktaFormBanner"><span><b>${L.length} isian tertinggal, belum disimpan</b>: ${L.slice(0, 4).map((x) => `“${h(x.t)}” (${tglJam(x.at)})`).join(', ')}${L.length > 4 ? ' …' : ''}. Buka form yang sama, klik <b>Pulihkan isian</b>, lalu Simpan.</span><button type="button" data-kta="leftdrop">Abaikan</button></div>`;
     if (b) b.outerHTML = html; else v.insertAdjacentHTML('afterbegin', html);
   }
-  document.addEventListener('click', (e) => { if (!e.target.closest('[data-kta="leftdrop"]')) return; e.preventDefault(); e.stopPropagation(); if (!confirm('Abaikan semua isian yang belum disimpan? Isian itu akan dihapus dari perangkat ini.')) return; leftovers().forEach((x) => lsSet(x.k, null)); formBanner(); }, true);
+  // "Abaikan": tanpa dialog bawaan browser (sering diblokir sehingga tombol terasa tidak berfungsi) -> klik dua kali
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-kta="leftdrop"]'); if (!b) return; e.preventDefault(); e.stopPropagation();
+    if (!b.dataset.sure) { b.dataset.sure = '1'; b.dataset.txt = b.textContent; b.textContent = 'Yakin? Klik lagi untuk menghapus'; setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = b.dataset.txt || 'Abaikan'; } }, 5000); return; }
+    leftovers().forEach((x) => lsSet(x.k, null)); formBanner(); say('Isian tertinggal dihapus dari perangkat ini.');
+  }, true);
   const _r2 = render; render = function () { const r = _r2.apply(this, arguments); try { formBanner(); } catch (e) {} return r; };
   setTimeout(() => { try { formBanner(); } catch (e) {} }, 1500);
 
