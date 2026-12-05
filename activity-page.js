@@ -4,7 +4,7 @@
  */
 (function () {
   if (typeof pageSet !== 'function' || typeof S === 'undefined') return;
-  const APPS = { kmb: 'Manpower KMB', mbj: 'Manpower MBJ', 'bupr-ampah': 'Manpower BUPR', 'kta-tra': 'Manpower KTA-TRA', apd: 'APD', notulensi: 'Notulensi', 'unit-monitoring': 'Monitoring Unit', psikotest: 'Psikotest' };
+  const APPS = { kmb: 'Manpower KMB', mbj: 'Manpower MBJ', 'bupr-ampah': 'Manpower BUPR', 'kta-tra': 'Manpower KTA-TRA', apd: 'APD', notulensi: 'Notulensi', 'unit-monitoring': 'Monitoring Unit', psikotest: 'Psikotest', rekondisi: 'Monitoring Rekondisi' };
   const A = { team: [], rows: null, loading: false, err: null, limit: 300, app: '', who: '', q: '', kind: '', merge: true, open: {}, from: '', to: '', showHidden: false, hist: [] };
   const MP_APPS = ['kta-tra', 'mbj', 'bupr-ampah', 'kmb'];
 
