@@ -441,6 +441,18 @@
     if (f[0] === 'tglLahir') PCOLS.push(['pv_umur', 'Umur', (p) => umur((getP(p) || {}).tglLahir), true]);
   });
   window.KMBPriv.pcols = PCOLS;
+  // dipakai menu Kontrak & Penilaian (mp-kontrak.js): baca & ubah data pribadi satu karyawan
+  window.KMBPriv.row = (site, nama) => (ok() ? getP({ nama }, site) : null);
+  window.KMBPriv.state = () => ({ loading: PV.loading, err: PV.err, ready: !!PV.sig && !PV.loading });
+  window.KMBPriv.patch = async (site, nama, fn) => {
+    if (!ok()) throw new Error('Masuk dengan akun Pemilik/Editor.');
+    const s0 = siteOf({ nama }) || site || WEB_ID;
+    const cur = JSON.parse(JSON.stringify(rowOf(s0, nama) || {}));
+    const data = fn(cur) || cur; data._nama = data._nama || nama;
+    await upsertRows([{ site_id: s0, pkey: key(nama), data, updated_at: new Date().toISOString(), updated_by: WEB.user.email }]);
+    return data;
+  };
+  window.KMBPriv.reload = () => { PV.sig = ''; return load(); };
   const _page = pageKaryawan;
   pageKaryawan = function (D) {
     const full = ok() && ui.allCols;
