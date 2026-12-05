@@ -150,7 +150,7 @@
     const nPel = D.P.reduce((a, p) => a + candidates(p).filter(isAct).length, 0);
     const nOpen = D.open.length - ((D.cont && D.cont.length) || 0);
     const k = (cls, lb, v, go, sub) => `<button type="button" class="rk-k ${cls}" ${go}><span>${lb}</span><b>${v}</b><small>${sub} →</small></button>`;
-    // progress per tahap (pelamar aktif di PTK open)
+    // progress per tahap (pelamar aktif di posisi open)
     let act = [0, 0, 0, 0, 0, 0, 0, 0];
     try { act = pipeSeries(D.open).act; } catch (e) {}
     const st = [['Sourcing / CV', act[0]], ['Psikologi Test', act[1]], ['Interview User', act[2]], ['Offering Letter', act[3]], ['MCU / FU MCU', (act[4] || 0) + (act[5] || 0)], ['On Site', act[6]], ['Induksi', act[7]]];
@@ -171,7 +171,7 @@
     ${k('', 'Planning (MPP)', D.planning, 'data-dsub="mpp"', 'Rincian MPP')}
     ${k('g', 'Actual', D.actual, 'data-go="karyawan"', 'MP Aktif')}
     ${k('r', 'Vacant', D.vacant, 'data-dsub="vacant"', 'Vacant per Jabatan')}
-    ${k('a', 'PTK Open', nOpen, 'data-go="mpp" data-dmf="open"', 'MPP terfilter')}
+    ${k('a', 'Posisi Open', nOpen, 'data-go="mpp" data-dmf="open"', 'MPP terfilter')}
     ${k('', 'PTK Close', D.closed.length, 'data-go="mpp" data-dmf="close"', 'MPP terfilter')}
     ${k('p', 'Pelamar Aktif', nPel, 'data-go="pelamar"', 'Data Pelamar')}
   </div>
@@ -267,7 +267,7 @@
       r.plan++;
       const nm = String(p.nama || '').trim() || '-', vac = /^vacant$/i.test(nm);
       const hold = /^hold$/i.test(String(p.status || '').trim());
-      const open = vac || /^(open|continue|hold)$/i.test(String(p.status || '').trim());   // vacant, atau masih terisi tapi PTK open/hold (mau diganti)
+      const open = vac || /^(open|continue|hold)$/i.test(String(p.status || '').trim());   // vacant, atau masih terisi tapi posisi open/hold (mau diganti)
       if (!vac) r.act++;
       if (!vac) (open ? r.repl : r.filled).push(nm);
       if (open) { r.nOpen++; r.ket.push({ lbl: vac ? 'Vacant' : nm + ' (diganti)', hold, ptk: p.ptk ? (/^ptk/i.test(p.ptk) ? '' : 'PTK ') + p.ptk : '', lines: (hold ? [{ k: 'hold', t: 'HOLD · rekrutmen ditunda' }] : []).concat(rkKet(p)) }); }
