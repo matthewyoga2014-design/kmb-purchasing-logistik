@@ -48,6 +48,35 @@
   }
   const mLabel = (k) => { const [y, m] = k.split('-').map(Number); return `${MN[m - 1]} ${y}`; };
 
+  // ---------- filter jobsite (KMB: beberapa jobsite) untuk MP Aktif / MP Out / Kontrak ----------
+  const MULTI = !!(PROJ.sites && typeof siteRows === 'function');
+  const JSF_PAGES = ['karyawan', 'kontrak'];
+  let rawSiteRows = null;
+  if (MULTI) {
+    try { ui.jsf = sessionStorage.getItem('kt-jsf') || 'all'; } catch (e) { ui.jsf = 'all'; }
+    if (!PROJ.sites.some((x) => x.id === ui.jsf)) ui.jsf = 'all';
+    rawSiteRows = siteRows;
+    siteRows = function (kind) {
+      const r = rawSiteRows.apply(this, arguments);
+      return ui.jsf !== 'all' && JSF_PAGES.includes(ui.page) ? r.filter((x) => x.site.id === ui.jsf) : r;
+    };
+  }
+  function jsfBar(kind) {
+    if (!MULTI) return '';
+    const all = rawSiteRows(kind || 'aktif');
+    const n = (id) => all.filter((x) => x.site.id === id).length;
+    const chip = (id, label, c) => `<button type="button" class="kt-js${ui.jsf === id ? ' on' : ''}" data-jsf="${id}"${id !== 'all' && typeof siteTone === 'function' && ui.jsf !== id ? ` style="${siteTone(id)}"` : ''}>${h(label)} <small>${c}</small></button>`;
+    return `<div class="kt-jsbar"><span class="small">Jobsite:</span>${chip('all', 'Semua jobsite', all.length)}${PROJ.sites.map((x) => chip(x.id, x.name, n(x.id))).join('')}</div>`;
+  }
+  if (MULTI) {
+    const _pk = pageKaryawan;
+    pageKaryawan = function () {
+      let out = _pk.apply(this, arguments);
+      out = out.replace('Filter jobsite hanya berlaku di MPP.', 'Pilih jobsite di bawah untuk menampilkan semua atau satu jobsite saja.');
+      return out.replace('<div class="card"><div class="toolbar">', '<div class="card">' + jsfBar(ui.kt === 'out' ? 'out' : 'aktif') + '<div class="toolbar">');
+    };
+  }
+
   // ---------- halaman ----------
   function pageKontrak() {
     const R = rows(), cur = ym(NOW()), [y0, m0] = NOW().split('-').map(Number), nxt = ymOf(...addM(y0, m0, 1));
@@ -80,8 +109,9 @@
         <td>${r.pv ? `<b>ke-${r.ke}</b>${r.hist.length ? ` <span class="small">(${r.hist.length} riwayat)</span>` : ''}` : '<span class="small">🔒</span>'}</td><td>${penB(r)}</td>
         <td class="nw"><span class="acts"><button type="button" class="ab" data-kact="riwayat|${r.site.id}|${r.i}">${privOk() ? 'RIWAYAT' : 'DETAIL'}</button>${canAct() && r.akhir ? `<button type="button" class="ab kt-go" data-kact="proses|${r.site.id}|${r.i}">PROSES</button>` : ''}</span></td></tr>`).join('')}</tbody></table></div>`
       : '<div class="empty">Tidak ada karyawan di daftar ini.</div>';
-    return `<div class="ph"><div><div class="eyebrow">Database</div><h1>Kontrak & Penilaian</h1><p>Pengingat habis kontrak per bulan dari kolom Akhir Kontrak di MP Aktif${multi ? ' (semua jobsite)' : ''}. Klik bulan untuk melihat siapa saja yang habis kontrak.</p></div>
+    return `<div class="ph"><div><div class="eyebrow">Database</div><h1>Kontrak & Penilaian</h1><p>Pengingat habis kontrak per bulan dari kolom Akhir Kontrak di MP Aktif${multi ? (ui.jsf && ui.jsf !== 'all' ? ' · jobsite ' + h((PROJ.sites.find((x) => x.id === ui.jsf) || {}).name || '') : ' · semua jobsite') : ''}. Klik bulan untuk melihat siapa saja yang habis kontrak.</p></div>
       ${(typeof IS_OWNER !== 'undefined' && IS_OWNER) || (typeof DL !== 'undefined' && DL) ? '<div class="acts"><button type="button" class="btn btn-g" id="ktXlsx">Download Excel</button></div>' : ''}</div>
+      ${jsfBar('aktif')}
       <div class="kt-sum">
         <button type="button" class="kt-c crit${ui.ksel === 'lewat' ? ' on' : ''}" data-ksel="lewat"><b>${lewat.length}</b><span>Sudah lewat, belum diproses</span></button>
         <button type="button" class="kt-c warn${ui.ksel === 'd30' ? ' on' : ''}" data-ksel="d30"><b>${d30.length}</b><span>Habis ≤ 30 hari</span></button>
@@ -235,6 +265,7 @@
   // ---------- klik ----------
   document.addEventListener('click', (e) => {
     const t = e.target;
+    const js = t.closest('[data-jsf]'); if (js && MULTI) { e.preventDefault(); e.stopPropagation(); ui.jsf = js.dataset.jsf; try { sessionStorage.setItem('kt-jsf', ui.jsf); } catch (er) {} render(); return; }
     const gk = t.closest('[data-kgo]'); if (gk) { ui.ksel = gk.dataset.kgo; go('kontrak'); return; }
     if (ui.page !== 'kontrak' && !t.closest('#modal')) return;
     const s = t.closest('[data-ksel]'); if (s) { ui.ksel = s.dataset.ksel; render(); return; }
@@ -252,6 +283,9 @@
   }, true);
 
   document.head.insertAdjacentHTML('beforeend', `<style id="kt-css">
+  .kt-jsbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0 0 12px}
+  .kt-js{border:1px solid var(--line,#e8e8ea);background:#fff;border-radius:999px;padding:5px 12px;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}
+  .kt-js small{font-weight:600;opacity:.75;margin-left:2px}.kt-js.on{background:var(--primary,#dc3737)!important;border-color:var(--primary,#dc3737)!important;color:#fff!important}
   .kt-sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 14px}
   .kt-c{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:1px solid var(--line,#e8e8ea);background:#fff;border-radius:16px;padding:14px 16px;cursor:pointer;font:inherit;color:inherit}
   .kt-c b{font-size:26px;line-height:1.1}.kt-c span{font-size:12.5px;color:var(--muted,#6b6b70)}
