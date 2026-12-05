@@ -267,7 +267,7 @@
       r.plan++;
       const nm = String(p.nama || '').trim() || '-', vac = /^vacant$/i.test(nm);
       const hold = /^hold$/i.test(String(p.status || '').trim());
-      const open = vac || (!!p.ptk && /open|continue|hold/i.test(String(p.status || '')));   // vacant, atau masih terisi tapi PTK open/hold (mau diganti)
+      const open = vac || /^(open|continue|hold)$/i.test(String(p.status || '').trim());   // vacant, atau masih terisi tapi PTK open/hold (mau diganti)
       if (!vac) r.act++;
       if (!vac) (open ? r.repl : r.filled).push(nm);
       if (open) { r.nOpen++; r.ket.push({ lbl: vac ? 'Vacant' : nm + ' (diganti)', hold, ptk: p.ptk ? (/^ptk/i.test(p.ptk) ? '' : 'PTK ') + p.ptk : '', lines: (hold ? [{ k: 'hold', t: 'HOLD · rekrutmen ditunda' }] : []).concat(rkKet(p)) }); }

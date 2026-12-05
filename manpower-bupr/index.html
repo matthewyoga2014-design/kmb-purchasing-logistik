@@ -888,13 +888,16 @@ const diff = (a, b) => (a && b) ? Math.round(dnum(a) - dnum(b)) : null;
 const fmt = (iso) => { if (!iso) return '–'; const [y, m, d] = iso.split('-'); return `${String(+d).padStart(2, '0')} ${MONTHS[+m - 1]} ${y}`; };
 const isDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const isVacant = (p) => /^vacant$/i.test(p.nama || '');
-const hasPTK = (p) => !!(p.ptk && p.aju);
+// Ada pengajuan bila No. PTK + tanggal pengajuan terisi, ATAU Pemilik sudah menetapkan status Open / Continue / Hold
+// (mis. posisi masih terisi tapi orangnya akan resign -> dicarikan pengganti walau No. PTK belum keluar).
+const hasPTK = (p) => !!(p.ptk && p.aju) || /^(open|continue|hold)$/i.test(String(p.status || '').trim());
 const isOpen = (p) => hasPTK(p) && /^(open|continue)$/i.test(p.status || '');
 const isClose = (p) => hasPTK(p) && /^close$/i.test(p.status || '');
 const normName = (s) => (s || '').toLowerCase().replace(/[^a-z]/g, '');
 function stageIdx(p) { let k = 0; p.stages.forEach((s, i) => { if (s) k = i + 1; }); return k; }
 function ketPTK(p) {
   if (!hasPTK(p)) return 'TIDAK ADA PENGAJUAN';
+  if (!(p.ptk && p.aju) && !/close/i.test(p.status || '') && !p.due) return 'BELUM ADA NO. PTK';
   if (/close/i.test(p.status || '')) return 'SELESAI';
   if (!p.due) return '';
   const r = diff(p.due, TODAY);
@@ -1827,7 +1830,7 @@ function candStatusText(c, p) {
 }
 const inFlight = (c) => c.st === 'pr' || c.st === 'hd' || c.status === 'No Response';
 // Progress posisi = tahap terakhir yang sudah diisi, baik di data posisi maupun di pelamar yang masih aktif / diterima (walau berkas belum diupload)
-function progIdx(p) { let k = stageIdx(p); try { candidates(p).forEach((c) => { if (c.st !== 'no' && !c.fromHist) k = Math.max(k, Math.min(7, Number(c.stage) || 0)); }); } catch (e) {} return k; }
+function progIdx(p) { let k = stageIdx(p); try { const occ = isVacant(p) ? '' : normName(p.nama); candidates(p).forEach((c) => { if (c.st !== 'no' && !c.fromHist && !(occ && normName(c.name) === occ)) k = Math.max(k, Math.min(7, Number(c.stage) || 0)); }); } catch (e) {} return k; }
 // Label progress di tabel MPP: posisi terisi tanpa PTK / PTK close = TERPENUHI; vacant tanpa PTK & tanpa progres = BELUM ADA PTK
 function progView(p, si) {
   if (hasPTK(p) ? /close/i.test(p.status || '') : !isVacant(p)) return { pct: 100, lbl: 'TERPENUHI', cls: 'done' };
@@ -4761,7 +4764,7 @@ try { const f = sessionStorage.getItem('mp5-flash'); if (f) { sessionStorage.rem
   }, true);
   try { after(); } catch (e) {}
 })();
-</script><!--/permx--><script src="../spreadsheet-inline.js?v=20261125c"></script><script src="../unit-population-detail.js?v=20261123k"></script><script src="../mp-private.js?v=20261205a"></script><script src="../mp-cols.js?v=20261128c"></script><script src="../activity-log.js?v=20261123k" data-kind="manpower"></script><script src="../otp-login.js?v=20261123k"></script><script src="../form-data-karyawan.js?v=20261123k"></script><script src="../candidate-resume.js?v=20261123k"></script><script src="../manpower-dash.js?v=20261202b"></script><script id="portal-name-sync">
+</script><!--/permx--><script src="../spreadsheet-inline.js?v=20261125c"></script><script src="../unit-population-detail.js?v=20261123k"></script><script src="../mp-private.js?v=20261205a"></script><script src="../mp-cols.js?v=20261128c"></script><script src="../activity-log.js?v=20261123k" data-kind="manpower"></script><script src="../otp-login.js?v=20261123k"></script><script src="../form-data-karyawan.js?v=20261123k"></script><script src="../candidate-resume.js?v=20261123k"></script><script src="../manpower-dash.js?v=20261205a"></script><script id="portal-name-sync">
 // Nama portal mengikuti "Edit nama portal" di Monitoring MPP Achievement (tabel portal_display_settings).
 (function () {
   var KEY = 'portal-name:' + 'bupr';
