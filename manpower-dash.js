@@ -1098,6 +1098,7 @@ tr.ptk-hold [data-cands],tr.ptk-hold [data-delpos]{opacity:.45;cursor:not-allowe
     const P = (typeof DATA !== 'undefined' && DATA.positions) || [];
     const b = e.target.closest && e.target.closest('[data-cands],[data-delpos]'); if (!b) return;
     const p = P[+(b.dataset.cands ?? b.dataset.delpos)]; if (!isHold(p)) return;
+    if (b.dataset.cands != null && typeof IS_OWNER !== 'undefined' && IS_OWNER) return;   // Pemilik boleh membuka daftar pelamar posisi HOLD (mis. untuk memindahkan pelamar)
     e.preventDefault(); e.stopImmediatePropagation(); try { toast(holdMsg(p), true); } catch (er) {}
   }, true);
   document.addEventListener('click', (e) => {
@@ -1120,7 +1121,7 @@ tr.ptk-hold [data-cands],tr.ptk-hold [data-delpos]{opacity:.45;cursor:not-allowe
       return _cH.call(this, (S) => {
         const held = (S.positions || []).map((p, i) => [p, i]).filter(([p]) => isHold(p)).map(([p, i]) => ({ uid: p.uid, i, old: JSON.parse(JSON.stringify(p)), s: sig(p) }));
         const r = mutate(S);
-        if (held.length) {
+        if (held.length && !(window.__holdBypass && typeof IS_OWNER !== 'undefined' && IS_OWNER)) {
           const back = [];
           held.forEach((h) => {
             const j = S.positions.findIndex((x) => x && h.uid && x.uid === h.uid);
@@ -1223,16 +1224,113 @@ tr.ptk-hold [data-cands],tr.ptk-hold [data-delpos]{opacity:.45;cursor:not-allowe
     document.head.appendChild(st);
   }
   // warna tema dashboard (bagan SO di halaman ini memakai ungu sendiri, jadi ambil dari body / logo)
-  const soTheme = () => { try { const bs = getComputedStyle(document.body); const pri = (bs.getPropertyValue('--primary') || '').trim() || (getComputedStyle(document.querySelector('.brand .lg') || document.body).getPropertyValue('--g1a') || '').trim(); if (pri) document.documentElement.style.setProperty('--so-pri', pri); } catch (e) {} };
+  const soTheme = () => { try { const bs = getComputedStyle(document.body); const pri = (bs.getPropertyValue('--primary') || '').trim() || (getComputedStyle(document.querySelector('.brand .lg') || document.body).getPropertyValue('--g1a') || '').trim(); if (pri && pri !== soTheme.last) { soTheme.last = pri; document.documentElement.style.setProperty('--so-pri', pri); } } catch (e) {} };
   const soHead = () => {
+    if (ui.page !== 'org') return;   // dulu dijalankan di setiap render -> memaksa hitung ulang gaya seluruh halaman
     soTheme();
-    if (ui.page !== 'org') return;
     const w = document.getElementById('orgWrap'); if (!w) return;
     const html = `<div class="sohead" id="soHead"><div class="soco"><b>${SO_COMPANY}</b><span class="sobadge">Jobsite : ${String(soJobsite()).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</span></div><div class="sottl"><h2>STRUKTUR ORGANISASI</h2><i></i></div><div class="soco" style="visibility:hidden"><b>${SO_COMPANY}</b></div></div>`;
     const old = document.getElementById('soHead'); if (old) old.outerHTML = html; else w.insertAdjacentHTML('beforebegin', html);
   };
   if (typeof render === 'function') { const _rS = render; render = function () { const r = _rS.apply(this, arguments); try { soHead(); } catch (e) {} return r; }; }
-  try { soHead(); } catch (e) {}
+  // ===== Ringan: kartu di luar layar tidak digambar dulu (membuka form / pelamar tidak lagi menghitung ulang seluruh tabel) =====
+  if (!document.getElementById('cvAutoCss')) {
+    const st = document.createElement('style'); st.id = 'cvAutoCss';
+    st.textContent = `#view .card:not(:has(.org)):not(:has(#orgWrap)):not(:has(.dashorg)):not(:has(canvas)){content-visibility:auto;contain-intrinsic-size:auto 640px}
+@media print{#view .card{content-visibility:visible!important}}`;
+    document.head.appendChild(st);
+  }
+  // ===== Warna Ket. PTK: Jatuh tempo (merah) beda jelas dari Hampir jatuh tempo (kuning) & Belum ada keputusan (ungu) =====
+  if (!document.getElementById('kpColorCss')) {
+    const st = document.createElement('style'); st.id = 'kpColorCss';
+    st.textContent = `.kp.crit,.dd.crit{background:#FEE2E2!important;color:#B91C1C!important;box-shadow:inset 0 0 0 1px #FCA5A5}
+.kp.warn,.dd.warn{background:#FEF3C7!important;color:#92400E!important;box-shadow:inset 0 0 0 1px #FCD34D}
+.kp.deci,.dd.deci{background:#EDE9FE!important;color:#5B21B6!important;box-shadow:inset 0 0 0 1px #C4B5FD}
+.mv-opt{font-size:12.5px}.mvnote{margin:0 0 10px;padding:10px 12px;border-radius:10px;background:#F8FAFC;border:1px solid #E2E8F0;font-size:13px}
+.btn.mv{color:#1D4ED8}`;
+    document.head.appendChild(st);
+  }
+
+  // ===== Pindahkan pelamar ke posisi (row) lain: tanpa input ulang, semua tanggal & berkas ikut pindah =====
+  if (typeof openCands === 'function' && typeof ketFromCands === 'function') {
+    const GRP = [['open', 'Open'], ['continue', 'Continue'], ['hold', 'Hold'], ['close', 'Close'], ['none', 'Tanpa status'], ['all', 'Semua posisi']];
+    const grpOf = (p) => { const s = String(p.status || '').trim().toLowerCase(); return ['open', 'continue', 'hold', 'close'].includes(s) ? s : 'none'; };
+    const owner = () => typeof IS_OWNER !== 'undefined' && !!IS_OWNER;
+    const posLbl = (p) => `No. ${p.no} · ${p.jabatan || '-'} · ${/^vacant$/i.test(p.nama || '') ? 'Vacant' : (p.nama || '-')}${p.area ? ' · ' + p.area : ''}${p.ptk ? ' · ' + p.ptk : ''}`;
+    const _oc = openCands;
+    openCands = function (idx) {
+      const r = _oc.apply(this, arguments);
+      try {
+        if (!CAN_EDIT) return r;
+        document.querySelectorAll('#dialog .cc .acts [data-ecand]').forEach((b) => {
+          if (b.parentNode.querySelector('[data-mvcand]')) return;
+          b.insertAdjacentHTML('afterend', `<button type="button" class="btn btn-g btn-sm mv" data-mvcand="${idx}:${b.dataset.ecand}" title="Pindahkan pelamar ini ke posisi lain">Pindahkan</button>`);
+        });
+      } catch (e) {}
+      return r;
+    };
+    async function moveForm(idx, ci) {
+      const P = DATA.positions, src = P[idx]; if (!src) return;
+      materialize(src); const c = src.cands[ci]; if (!c) return;
+      if (isHold(src) && !owner()) { toast(holdMsg(src) + ' Hanya Pemilik yang bisa memindahkan pelamar dari posisi HOLD.', true); return; }
+      if (!/^vacant$/i.test(src.nama || '') && normName(src.nama) === normName(c.name)) { toast(`${c.name} sedang mengisi posisi No. ${src.no}. Pelamar yang sudah mengisi posisi tidak dipindah dari sini.`, true); return; }
+      const g0 = ['open', 'continue', 'none', 'close', 'hold'].find((g) => P.some((p, i) => i !== idx && grpOf(p) === g)) || 'all';
+      openForm({
+        eyebrow: `Pindahkan pelamar · dari No. ${src.no} ${esc(src.jabatan || '')}`, title: c.name,
+        intro: 'Semua data pelamar (tanggal tiap tahap, status, catatan, berkas) ikut pindah ke posisi tujuan. Tidak perlu input ulang.',
+        values: { grp: g0, tgt: '' },
+        sections: [{ fields: [
+          { k: 'grp', label: '1. Status posisi tujuan', type: 'select', options: GRP, req: true },
+          { k: 'tgt', label: '2. Posisi (row) tujuan', type: 'select', options: [['', '— pilih posisi —']], req: true, full: true },
+        ] }],
+        submit: 'Pindahkan',
+        onSave: async (v) => {
+          const t = +v.tgt, dst = P[t];
+          const er = document.getElementById('ferr'), fail = (m) => { er.textContent = m; er.hidden = false; return false; };
+          if (!dst || t === idx) return fail('Pilih posisi tujuan.');
+          if (isHold(dst) && !owner()) return fail(`Posisi No. ${dst.no} sedang HOLD (terkunci). Hanya Pemilik yang bisa memindahkan pelamar ke posisi HOLD.`);
+          const nm = normName(c.name);
+          window.__holdBypass = owner();
+          let ok;
+          try {
+            ok = await commit((S) => {
+              const a = S.positions[idx], b = S.positions[t]; if (!a || !b) return;
+              materialize(a); materialize(b);
+              let k = ci; if (!a.cands[k] || normName(a.cands[k].name) !== nm) k = a.cands.findIndex((x) => normName(x.name) === nm);
+              if (k < 0) return;
+              const rec = a.cands.splice(k, 1)[0];
+              b.cands.push(rec);
+              if (rec.status === 'Diterima' && /^vacant$/i.test(b.nama || '')) b.nama = rec.name;
+              a.ket = ketFromCands(a.cands); b.ket = ketFromCands(b.cands);
+              try { sessionStorage.setItem('mp5-cands', String(t)); } catch (e) {}
+            }, `${c.name} dipindah dari No. ${src.no} ke No. ${dst.no} (${dst.jabatan}).`);
+          } finally { window.__holdBypass = false; }
+          if (ok !== false && window.KTALog) KTALog.log(`Pindah pelamar ${c.name}`, [`No. ${src.no} ${src.jabatan} → No. ${dst.no} ${dst.jabatan}${dst.status ? ' (' + dst.status + ')' : ''}`]);
+          return ok;
+        },
+      });
+      const gs = document.getElementById('f_grp'), ts = document.getElementById('f_tgt');
+      const fill = () => {
+        const g = gs.value, list = P.map((p, i) => [p, i]).filter(([p, i]) => i !== idx && (g === 'all' || grpOf(p) === g));
+        ts.innerHTML = `<option value="">${list.length ? '— pilih posisi —' : 'Tidak ada posisi dengan status ini'}</option>` + list.map(([p, i]) => {
+          const lock = isHold(p) && !owner();
+          return `<option class="mv-opt" value="${i}"${lock ? ' disabled' : ''}>${esc(posLbl(p))}${g === 'all' ? ' · ' + (p.status || 'Tanpa status') : ''}${lock ? ' · 🔒 HOLD (khusus Pemilik)' : ''}</option>`;
+        }).join('');
+      };
+      if (gs && ts) { gs.addEventListener('change', fill); fill(); }
+      const ferr = document.getElementById('ferr');
+      if (ferr) ferr.insertAdjacentHTML('beforebegin', `<div class="mvnote">Status pelamar sekarang: <b>${esc(c.status || 'Aktif')}</b>. Posisi asal: No. ${src.no} ${esc(src.jabatan || '')} (${esc(src.status || 'tanpa status')}).${owner() ? '' : ' Posisi HOLD terkunci: hanya Pemilik yang bisa memindahkan pelamar ke / dari posisi HOLD.'}</div>`);
+    }
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-mvcand]'); if (!b) return;
+      e.preventDefault(); e.stopPropagation();
+      if (!CAN_EDIT) return;
+      const [i, ci] = b.dataset.mvcand.split(':').map(Number);
+      moveForm(i, ci);
+    }, true);
+  }
+
+  try { soTheme(); soHead(); } catch (e) {}
 
   try { if (ui.page === 'dashboard') render(); else navSubs(); } catch (e) {}
 })();

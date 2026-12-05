@@ -1133,7 +1133,7 @@ function pageMPP(D) {
       if (p.section !== lastS) { body += `<tr class="grpr"><td colspan="19">${esc(p.section || '')}</td></tr>`; lastS = p.section; lastG = p.section; }
       if (p.group !== lastG) { body += `<tr class="subr"><td colspan="19">${esc(p.group)}</td></tr>`; lastG = p.group; }
     }
-    const k = ketPTK(p); const kc = { 'JATUH TEMPO': 'crit', 'HAMPIR JATUH TEMPO': 'warn', 'BELUM ADA KEPUTUSAN': 'warn', 'ON TRACK': 'good', 'SELESAI': 'info' }[k] || 'mute';
+    const k = ketPTK(p); const kc = { 'JATUH TEMPO': 'crit', 'HAMPIR JATUH TEMPO': 'warn', 'BELUM ADA KEPUTUSAN': 'deci', 'ON TRACK': 'good', 'SELESAI': 'info' }[k] || 'mute';
     const st = (v) => isDate(v) ? fmt(v) : esc(v || '');
     body += `<tr><td class="n">${p.no}</td><td class="${isVacant(p) ? 'vac' : 'b'}">${esc(p.nama)}</td><td class="nw">${esc(p.jabatan)}</td><td class="ket">${esc(p.ket || '')}</td><td class="nw">${esc(p.pic || '')}</td><td class="small nw">${esc(p.ptk || '')}</td><td class="nw">${fmt(p.aju) === '–' ? '' : fmt(p.aju)}</td>${p.stages.map((v) => `<td class="nw">${st(v)}</td>`).join('')}<td class="nw">${p.due ? fmt(p.due) : ''}</td><td>${hasPTK(p) ? `<span class="stt ${/close/i.test(p.status) ? 'close' : /continue/i.test(p.status) ? 'cont' : 'open'}">${esc(p.status)}</span>` : ''}</td><td class="nw">${p.close ? fmt(p.close) : ''}</td><td><span class="dd ${kc}">${esc(k)}</span></td><td class="n">${isClose(p) ? (diff(p.close, p.aju) ?? '') : ''}</td></tr>`;
   });
@@ -1576,7 +1576,7 @@ function pageMPP(D) {
       if (p.section !== lastS) { body += `<tr class="grpr"><td colspan="${cols}">${esc(p.section || '')}</td></tr>`; lastS = p.section; lastG = p.section; }
       if (p.group !== lastG) { body += `<tr class="subr"><td colspan="${cols}">${esc(p.group)}</td></tr>`; lastG = p.group; }
     }
-    const k = ketPTK(p); const kc = { 'JATUH TEMPO': 'crit', 'HAMPIR JATUH TEMPO': 'warn', 'BELUM ADA KEPUTUSAN': 'warn', 'ON TRACK': 'good', 'SELESAI': 'info' }[k] || 'mute';
+    const k = ketPTK(p); const kc = { 'JATUH TEMPO': 'crit', 'HAMPIR JATUH TEMPO': 'warn', 'BELUM ADA KEPUTUSAN': 'deci', 'ON TRACK': 'good', 'SELESAI': 'info' }[k] || 'mute';
     const st = (v) => isDate(v) ? fmt(v) : esc(v || '');
     body += `<tr>${CAN_EDIT ? `<td>${editBtn(`data-epos="${i}"`)}</td>` : ''}<td class="n">${p.no}</td><td class="${isVacant(p) ? 'vac' : 'b'}">${esc(p.nama)}</td><td class="nw">${esc(p.jabatan)}</td><td class="ket">${esc(p.ket || '')}</td><td class="nw">${esc(p.pic || '')}</td><td class="small nw">${esc(p.ptk || '')}</td><td class="nw">${p.aju ? fmt(p.aju) : ''}</td>${p.stages.map((v) => `<td class="nw">${st(v)}</td>`).join('')}<td class="nw">${p.due ? fmt(p.due) : ''}</td><td>${hasPTK(p) ? `<span class="stt ${/close/i.test(p.status) ? 'close' : /continue/i.test(p.status) ? 'cont' : 'open'}">${esc(p.status)}</span>` : ''}</td><td class="nw">${p.close ? fmt(p.close) : ''}</td><td><span class="dd ${kc}">${esc(k)}</span></td><td class="n">${isClose(p) ? (diff(p.close, p.aju) ?? '') : ''}</td></tr>`;
   });
@@ -1925,7 +1925,7 @@ function pageMPP(D) {
     return !q || `${p.nama} ${p.jabatan} ${p.section} ${p.group} ${p.ket} ${p.ptk} ${candidates(p).map((c) => c.name).join(' ')}`.toLowerCase().includes(q);
   });
   const cnt = (s) => D.P.filter((p) => hasPTK(p) && (p.status || '').toLowerCase() === s).length;
-  const kc = (k) => ({ 'JATUH TEMPO': 'crit', 'HAMPIR JATUH TEMPO': 'warn', 'BELUM ADA KEPUTUSAN': 'warn', 'ON TRACK': 'good', 'SELESAI': 'good' }[k] || 'mute');
+  const kc = (k) => ({ 'JATUH TEMPO': 'crit', 'HAMPIR JATUH TEMPO': 'warn', 'BELUM ADA KEPUTUSAN': 'deci', 'ON TRACK': 'good', 'SELESAI': 'good' }[k] || 'mute');
   const all = D.allCands, c = (s) => all.filter((x) => x.st === s).length;
   const pq = ui.pq.toLowerCase();
   const prow = all.filter((x) => (ui.pf === 'semua' || x.st === ui.pf) && pstOk(x) && (!pq || `${x.name} ${x.p.jabatan} ${x.note} ${x.sumber || ''}`.toLowerCase().includes(pq))).sort((a, b) => (isOpen(b.p) - isOpen(a.p)) || (a.p.no - b.p.no));
@@ -3736,7 +3736,8 @@ candidates = function (p) { return _candidates23(p).map((c) => (c.note && /inter
   const SKIP = 'a,button,input,select,textarea,label,summary,[contenteditable],[draggable="true"],.fchip2,[data-pt]';
   let P = null;
   const mark = () => document.querySelectorAll('.tw').forEach((w) => w.classList.toggle('canpan', w.scrollWidth > w.clientWidth + 2));
-  let markQ = false; new MutationObserver(() => { if (markQ) return; markQ = true; requestAnimationFrame(() => { markQ = false; mark(); }); }).observe(document.documentElement, { childList: true, subtree: true });
+  // tanda 'bisa digeser' dicek saat kursor masuk ke tabel (dulu setelah setiap perubahan DOM -> memaksa hitung tata letak seluruh halaman)
+  document.addEventListener('pointerover', (e) => { const w = e.target.closest && e.target.closest('.tw'); if (!w || w.__cpT > Date.now()) return; w.__cpT = Date.now() + 1500; w.classList.toggle('canpan', w.scrollWidth > w.clientWidth + 2); }, { passive: true });
   window.addEventListener('resize', mark);
   document.addEventListener('mousedown', (e) => {
     if (e.button !== 0) return;
@@ -4769,7 +4770,7 @@ try { const f = sessionStorage.getItem('mp5-flash'); if (f) { sessionStorage.rem
   }, true);
   try { after(); } catch (e) {}
 })();
-</script><!--/permx--><script src="../spreadsheet-inline.js?v=20261125c"></script><script src="../unit-population-detail.js?v=20261123k"></script><script src="../mp-private.js?v=20261205a"></script><script src="../mp-cols.js?v=20261128c"></script><script src="../activity-log.js?v=20261123k" data-kind="manpower"></script><script src="../otp-login.js?v=20261123k"></script><script src="../form-data-karyawan.js?v=20261123k"></script><script src="../candidate-resume.js?v=20261123k"></script><script src="../manpower-dash.js?v=20261205b"></script><script id="portal-name-sync">
+</script><!--/permx--><script src="../spreadsheet-inline.js?v=20261125c"></script><script src="../unit-population-detail.js?v=20261123k"></script><script src="../mp-private.js?v=20261205a"></script><script src="../mp-cols.js?v=20261128c"></script><script src="../activity-log.js?v=20261123k" data-kind="manpower"></script><script src="../otp-login.js?v=20261123k"></script><script src="../form-data-karyawan.js?v=20261123k"></script><script src="../candidate-resume.js?v=20261123k"></script><script src="../manpower-dash.js?v=20261205c"></script><script id="portal-name-sync">
 // Nama portal mengikuti "Edit nama portal" di Monitoring MPP Achievement (tabel portal_display_settings).
 (function () {
   var KEY = 'portal-name:' + 'kmb';
