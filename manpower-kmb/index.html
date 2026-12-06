@@ -3643,7 +3643,11 @@ function mppSync(S) {
   pairs.forEach(([, i, j]) => { if (!pick.has(i) && !used.has(j)) { pick.set(i, j); used.add(j); } });
   const out = filled.map((p, i) => {
     const a = pick.has(i) ? src[pick.get(i)] : null;
-    return a ? { ...a, nama: p.nama, jabatan: a.jabatan || p.jabatan } : { nama: p.nama, jabatan: p.jabatan, dept: p.section || null, level: null, kontrak: null, akhir: null, poh: null, masuk: null, jk: null, kategori: null, site: null, dariMpp: true };
+    // karyawan baru dari pelamar Diterima: Tanggal Masuk otomatis = tanggal On Site pelamar (bila sudah diisi)
+    const cn = (p.cands || []).find((c) => c && mpScore(mpNorm(p.nama), mpNorm(c.name)) && Array.isArray(c.dates) && c.dates[6]);
+    const onsite = cn ? cn.dates[6] : null;
+    if (a) { const r = { ...a, nama: p.nama, jabatan: a.jabatan || p.jabatan }; if (!r.masuk && onsite) r.masuk = onsite; if (!r.dept && p.section && r.dariMpp) r.dept = p.section; return r; }
+    return { nama: p.nama, jabatan: p.jabatan, dept: p.section || null, level: null, kontrak: null, akhir: null, poh: null, masuk: onsite, jk: null, kategori: null, site: null, dariMpp: true };
   });
   const same = out.length === src.length && out.every((x, k) => JSON.stringify(x) === JSON.stringify(src[k]));
   if (!same) S.aktif = out;
