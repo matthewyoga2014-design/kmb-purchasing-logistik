@@ -12,6 +12,7 @@
   const isoD = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v);
   const dd = (a, b) => Math.round((Date.parse(a.slice(0, 10) + 'T00:00:00Z') - Date.parse(b.slice(0, 10) + 'T00:00:00Z')) / 864e5);
   const vac = (p) => !String(p.nama || '').trim() || /^vacant$/i.test(String(p.nama).trim());
+  const holdV = (p) => vac(p) && /^hold$/i.test(String(p.status || '').trim());   // kosong tapi sengaja ditunda: tidak dihitung belum terpenuhi
   const ST = (typeof STAGES !== 'undefined' && STAGES.length) ? STAGES : ['Sourcing Pelamar', 'Psikologi Test', 'Interview User', 'Offering Letter', 'MCU', 'FU MCU', 'On Site', 'Induksi'];
   if (!ui.gmode) ui.gmode = 'harian';
   // rentang tanggal (Dari – Sampai); kosong = semua data
@@ -67,10 +68,11 @@
     const ids = new Set(states().map((s) => s.id)), m = new Map();
     (SER.rows || []).forEach((r) => {
       if (!ids.has(r.state_id) || !areaOk(r.area)) return;
-      const o = m.get(r.day) || { d: r.day, plan: 0, act: 0 }; o.plan += r.plan; o.act += r.actual; m.set(r.day, o);
+      const o = m.get(r.day) || { d: r.day, plan: 0, act: 0, hold: 0 }; o.plan += r.plan - (r.hold || 0); o.act += r.actual; o.hold += r.hold || 0; m.set(r.day, o);
     });
     const C = cur(), t = TD();
-    m.set(t, { d: t, plan: C.pos.length, act: C.pos.filter((x) => !vac(x.p)).length });   // hari ini = data terkini
+    const hN = C.pos.filter((x) => holdV(x.p)).length;
+    m.set(t, { d: t, plan: C.pos.length - hN, act: C.pos.filter((x) => !vac(x.p)).length, hold: hN });   // hari ini = data terkini
     return [...m.values()].filter((d) => inR(d.d)).sort((a, b) => a.d.localeCompare(b.d));
   }
   // nilai di akhir periode: foto data bila ada, selain itu perkiraan dari Tanggal Masuk / MP Out
@@ -78,7 +80,7 @@
     const C = cur(), D = daily(), t = TD();
     const people = C.akt.map((x) => ({ m: x.a.masuk, k: null })).concat(C.out.map((x) => ({ m: x.a.masuk, k: x.a.keluar })));
     const firstM = people.map((x) => x.m).filter(isoD).sort()[0] || t;
-    const plan0 = C.pos.length;
+    const plan0 = C.pos.length - C.pos.filter((x) => holdV(x.p)).length;
     const ends = [];
     if (mode === 'tahunan') {
       for (let y = Math.max(+firstM.slice(0, 4), +t.slice(0, 4) - 4); y <= +t.slice(0, 4); y++) ends.push({ lbl: String(y), end: y === +t.slice(0, 4) ? t : `${y}-12-31`, key: String(y) });
@@ -178,7 +180,8 @@
     loadSeries();
     const C = cur(), mode = ui.gmode, t = TD(), live = RT() === t;
     const D = daily(), endP = live ? null : D[D.length - 1];
-    const plan = endP ? endP.plan : C.pos.length, act = endP ? endP.act : C.pos.filter((x) => !vac(x.p)).length, vacN = plan - act, pct = plan ? Math.round(act / plan * 100) : 0;
+    const holdN = endP ? (endP.hold || 0) : C.pos.filter((x) => holdV(x.p)).length;
+    const plan = endP ? endP.plan : C.pos.length - holdN, act = endP ? endP.act : C.pos.filter((x) => !vac(x.p)).length, vacN = Math.max(0, plan - act), pct = plan ? Math.round(act / plan * 100) : 0;
     const first = D.length > 1 ? D[0] : null, firstPct = first && first.plan ? Math.round(first.act / first.plan * 100) : null;
     const pts = mode === 'harian' ? D.slice(-60).map((d) => ({ lbl: +d.d.slice(8) + ' ' + MN[+d.d.slice(5, 7) - 1], plan: d.plan, act: d.act, est: false })) : periodSeries(mode);
     const bars = mode === 'harian' ? periodSeries('bulanan') : pts;
@@ -188,7 +191,7 @@
     // rata-rata lama pemenuhan: tanggal pengajuan PTK -> On Site pelamar yang diterima
     const durs = list.filter(({ c, x }) => c.status === 'Diterima' && Array.isArray(c.dates) && isoD(c.dates[6]) && inR(c.dates[6]) && isoD(x.p.aju) && c.dates[6] >= x.p.aju).map(({ c, x }) => dd(c.dates[6], x.p.aju));
     const avg = durs.length ? Math.round(durs.reduce((a, b) => a + b, 0) / durs.length) : null;
-    const brk = MULTI ? C.S.map((s) => `${E(s.name)} ${C.pos.filter((x) => x.site.id === s.id && vac(x.p)).length}`).join(' · ') : hasArea() ? ['Hauling', 'Mining'].filter((a) => areaOk(a)).map((a) => `${a} ${C.pos.filter((x) => x.p.area === a && vac(x.p)).length}`).join(' · ') : '';
+    const brk = MULTI ? C.S.map((s) => `${E(s.name)} ${C.pos.filter((x) => x.site.id === s.id && vac(x.p) && !holdV(x.p)).length}`).join(' · ') : hasArea() ? ['Hauling', 'Mining'].filter((a) => areaOk(a)).map((a) => `${a} ${C.pos.filter((x) => x.p.area === a && vac(x.p) && !holdV(x.p)).length}`).join(' · ') : '';
     // posisi belum terpenuhi: vacant, atau Open/Continue (mis. pengganti)
     const openRows = C.pos.filter((x) => vac(x.p) || /^(open|continue)$/i.test(String(x.p.status || '').trim()))
       .map((x) => {
@@ -199,7 +202,7 @@
         const tl = cs.filter((c) => c.status === 'Tidak Lolos').map((c) => ST[stIdx(c)]), tlTop = [...new Set(tl)].slice(0, 2).join('/');
         const why = [n.tl ? `${n.tl} Tidak lolos${tlTop ? ' (' + tlTop.toLowerCase() + ')' : ''}` : '', n.nr ? `${n.nr} No Response` : '', n.md ? `${n.md} Mundur` : '', n.ol ? `${n.ol} Menolak OL` : ''].filter(Boolean).join(' · ') || (cs.length ? 'Masih proses' : 'Belum ada pelamar');
         return { x, days, nc: cs.length, why, best: best.length ? `${best.length} pelamar · tahap ${ST[stIdx(best[0])]}` : '— belum ada kandidat aktif', hold: /hold/i.test(x.p.status || '') };
-      }).sort((a, b) => (b.days == null ? -1 : b.days) - (a.days == null ? -1 : a.days));
+      }).sort((a, b) => (a.hold - b.hold) || ((b.days == null ? -1 : b.days) - (a.days == null ? -1 : a.days)));
     const jsBadge = (x) => MULTI ? `<span class="hs" style="${typeof siteTone === 'function' ? siteTone(x.site.id) : ''}">${E(x.site.name)}</span>` : x.p.area ? `<span class="abadge ${x.p.area === 'Mining' ? 'am' : 'ah'}">${E(x.p.area)}</span>` : '';
     const anyEst = pts.some((p) => p.est) || bars.some((p) => p.est);
     const bar = window.KTKontrak ? (MULTI ? KTKontrak.jsfBar('aktif') : KTKontrak.areaBar('aktif')) : '';
@@ -210,13 +213,13 @@
     return rng + `<div class="gp-top"><div class="seg">${[['harian', 'Harian'], ['bulanan', 'Bulanan'], ['tahunan', 'Tahunan']].map(([k, l]) => `<button type="button" data-gmode="${k}" class="${mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>${bar}<span style="flex:1"></span>${(typeof IS_OWNER !== 'undefined' && IS_OWNER) || (typeof DL !== 'undefined' && DL) ? '<button type="button" class="btn btn-g" id="gpXlsx">Download Excel</button>' : ''}</div>
     <div class="gp-kpis">
       <div class="gp-k"><span>Pemenuhan ${live ? 'hari ini' : 'per ' + fmtD(RT())}</span><b>${pct}%</b>${firstPct != null ? `<small class="${pct >= firstPct ? 'up' : 'dn'}">${pct >= firstPct ? '▲' : '▼'} dari ${firstPct}% (${+first.d.slice(8)} ${MN[+first.d.slice(5, 7) - 1]})</small>` : ''}</div>
-      <div class="gp-k"><span>Actual / Plan</span><b>${act} / ${plan}</b>${first ? `<small class="${act >= first.act ? 'up' : 'dn'}">${act >= first.act ? '▲ +' : '▼ '}${act - first.act} orang sejak ${+first.d.slice(8)} ${MN[+first.d.slice(5, 7) - 1]}</small>` : ''}</div>
-      <div class="gp-k"><span>Vacant</span><b style="color:#DC2626">${vacN}</b><small>${live ? brk : 'per ' + fmtD(RT())}</small></div>
+      <div class="gp-k"><span>Actual / Plan${holdN ? ' (tanpa HOLD)' : ''}</span><b>${act} / ${plan}</b>${first ? `<small class="${act >= first.act ? 'up' : 'dn'}">${act >= first.act ? '▲ +' : '▼ '}${act - first.act} orang sejak ${+first.d.slice(8)} ${MN[+first.d.slice(5, 7) - 1]}</small>` : ''}</div>
+      <div class="gp-k"><span>Vacant</span><b style="color:#DC2626">${vacN}</b><small>${live ? brk : 'per ' + fmtD(RT())}${holdN ? `<br><span style="color:#64748B">+ ${holdN} posisi HOLD (ditunda, tidak dihitung)</span>` : ''}</small></div>
       <div class="gp-k"><span>Masuk ${allR() ? '(semua)' : 'dalam periode'}</span><b>${io.inR || 0}</b><small>Keluar ${io.outR || 0}</small></div>
       <div class="gp-k"><span>Rata-rata lama pemenuhan</span><b>${avg != null ? avg + ' hari' : '–'}</b><small>${durs.length ? `pengajuan PTK s/d On Site · ${durs.length} orang` : 'butuh tanggal pengajuan & On Site'}</small></div>
     </div>
     <div class="gp-g2">
-      <div class="card"><div class="gp-h"><div><h2>Plan vs Actual · ${mode}</h2><p>${mode === 'harian' ? (D.length ? `${+D[0].d.slice(8)} ${MN[+D[0].d.slice(5, 7) - 1]} – hari ini · dari foto data harian` : 'hari ini') : mode === 'bulanan' ? 'akhir tiap bulan' : 'akhir tiap tahun'}${SER.rows ? '' : ' · memuat…'}</p></div><div class="gp-lg"><span><i style="background:#94A3B8"></i>Plan</span><span><i style="background:#DC3737"></i>Actual</span><span><i style="background:#FCEBEB;border:1px solid #F5B5B5"></i>Vacant</span></div></div>${lineChart(pts)}</div>
+      <div class="card"><div class="gp-h"><div><h2>Plan vs Actual · ${mode}</h2><p>${mode === 'harian' ? (D.length ? `${+D[0].d.slice(8)} ${MN[+D[0].d.slice(5, 7) - 1]} – hari ini · dari foto data harian` : 'hari ini') : mode === 'bulanan' ? 'akhir tiap bulan' : 'akhir tiap tahun'}${SER.rows ? '' : ' · memuat…'}</p></div><div class="gp-lg"><span><i style="background:#94A3B8"></i>Plan (tanpa HOLD)</span><span><i style="background:#DC3737"></i>Actual</span><span><i style="background:#FCEBEB;border:1px solid #F5B5B5"></i>Vacant</span></div></div>${lineChart(pts)}</div>
       <div class="card"><div class="gp-h"><div><h2>% Pemenuhan ${mode === 'tahunan' ? 'per tahun' : 'per bulan'}</h2><p>${mode === 'tahunan' ? 'akhir tahun' : 'akhir bulan'}</p></div>${anyEst ? '<span class="gp-tag" title="Disusun dari Tanggal Masuk & MP Out; Plan memakai jumlah posisi saat ini">warna muda = perkiraan</span>' : ''}</div>${pctBars(bars)}</div>
     </div>
     <div class="gp-g2">
@@ -228,14 +231,14 @@
       ${topF.length ? `<p class="small" style="margin:10px 0 0">💡 Paling banyak gugur di ${topF.map((f) => `<b>${f.lbl} (${f.tot})</b>`).join(' dan ')}.${nrTot ? ` ${nrTot} pelamar tidak merespons.` : ''}</p>` : ''}</div>
     <div class="card"><div class="gp-h"><div><h2>Posisi belum terpenuhi · alasan</h2><p>${openRows.length} posisi · urut dari yang paling lama terbuka (sejak tanggal pengajuan PTK)</p></div></div>
       ${openRows.length ? `<div class="tw"><table class="t"><thead><tr><th>No</th>${MULTI || hasArea() ? '<th>Jobsite</th>' : ''}<th>Jabatan</th><th>Terbuka</th><th>Pelamar</th><th>Gugur karena</th><th>Kandidat terbaik saat ini</th></tr></thead><tbody>
-      ${openRows.map((r) => `<tr><td>${E(r.x.p.no)}</td>${MULTI || hasArea() ? `<td>${jsBadge(r.x)}</td>` : ''}<td><b>${E(r.x.p.jabatan || '')}</b>${vac(r.x.p) ? '' : `<div class="small">pengganti ${E(r.x.p.nama)}</div>`}${r.hold ? ' <span class="gp-tag">HOLD</span>' : ''}</td><td class="nw">${r.days == null ? '<span class="small">belum ada tgl pengajuan</span>' : `<span class="dd ${r.days > 60 ? 'crit' : r.days > 30 ? 'warn' : 'good'}">${r.days} hari</span>`}</td><td>${r.nc}</td><td class="small">${E(r.why)}</td><td class="small"><b>${E(r.best)}</b></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Semua posisi sudah terpenuhi 🎉</div>'}</div>`;
+      ${openRows.map((r) => `<tr><td>${E(r.x.p.no)}</td>${MULTI || hasArea() ? `<td>${jsBadge(r.x)}</td>` : ''}<td><b>${E(r.x.p.jabatan || '')}</b>${vac(r.x.p) ? '' : `<div class="small">pengganti ${E(r.x.p.nama)}</div>`}${r.hold ? ' <span class="gp-tag" style="background:#E2E8F0;color:#475569">HOLD · ditunda</span>' : ''}</td><td class="nw">${r.days == null ? '<span class="small">belum ada tgl pengajuan</span>' : `<span class="dd ${r.days > 60 ? 'crit' : r.days > 30 ? 'warn' : 'good'}">${r.days} hari</span>`}</td><td>${r.nc}</td><td class="small">${E(r.why)}</td><td class="small"><b>${E(r.best)}</b></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Semua posisi sudah terpenuhi 🎉</div>'}</div>`;
   }
 
   async function excel() {
     if (typeof loadXLSX === 'function') { try { await loadXLSX(); } catch (e) {} }
     if (typeof XLSX === 'undefined') { toast('Komponen Excel belum termuat, coba lagi.', true); return; }
     const C = cur(), wb = XLSX.utils.book_new(), add = (n, rows, w) => { const ws = XLSX.utils.aoa_to_sheet(rows); if (w) ws['!cols'] = w.map((x) => ({ wch: x })); XLSX.utils.book_append_sheet(wb, ws, n); };
-    add('Harian', [['Tanggal', 'Plan', 'Actual', 'Vacant', '% Pemenuhan']].concat(daily().map((d) => [d.d, d.plan, d.act, d.plan - d.act, d.plan ? Math.round(d.act / d.plan * 100) : 0])), [12, 8, 8, 8, 14]);
+    add('Harian', [['Tanggal', 'Plan (tanpa HOLD)', 'Actual', 'Vacant', 'HOLD', '% Pemenuhan']].concat(daily().map((d) => [d.d, d.plan, d.act, Math.max(0, d.plan - d.act), d.hold || 0, d.plan ? Math.round(d.act / d.plan * 100) : 0])), [12, 16, 8, 8, 8, 14]);
     add('Bulanan', [['Bulan', 'Plan', 'Actual', '% Pemenuhan', 'Keterangan']].concat(periodSeries('bulanan').map((p) => [p.lbl, p.plan, p.act, p.plan ? Math.round(p.act / p.plan * 100) : 0, p.est ? 'perkiraan' : 'foto data'])), [10, 8, 8, 14, 12]);
     add('Gugur per Tahap', [['Tahap', 'Tidak Lolos', 'No Response', 'Mundur', 'Menolak OL', 'Total', 'Catatan terbanyak']].concat(funnel(cands(C.pos)).map((f) => [f.lbl, f.n.tl, f.n.nr, f.n.md, f.n.ol, f.tot, f.top.join('; ')])), [24, 11, 12, 9, 11, 8, 60]);
     const t = TD();

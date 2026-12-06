@@ -7,7 +7,7 @@
   if (window.__dashSubs) return; window.__dashSubs = true;
   if (typeof pageDashboard !== 'function' || typeof render !== 'function' || typeof ui !== 'object') return;
 
-  const SUBS = [['ringkasan', 'Ringkasan'], ['grafik', 'Grafik Pemenuhan'], ['progress', 'Progress Rekrutmen'], ['vacant', 'Vacant per Jabatan'], ['unit', 'Populasi Unit'], ['mpp', 'Rincian MPP']];
+  const SUBS = [['ringkasan', 'Ringkasan'], ['grafik', 'Grafik Pemenuhan'], ['progress', 'Progress Rekrutmen'], ['vacant', 'Vacant per Jabatan']];   // Populasi Unit & Rincian MPP sudah punya menu sendiri
   const has = (k) => SUBS.some((s) => s[0] === k);
   let saved = null; try { saved = localStorage.getItem('mp-dsub'); } catch (e) {}
   ui.dsub = has(saved) ? saved : 'ringkasan';
@@ -33,6 +33,13 @@
 .rk-k small{font-size:11.5px;font-weight:600;color:var(--primary-ink,#C52424)}
 .rk-k.g b{color:#15803D}.rk-k.r b{color:#DC2626}.rk-k.a b{color:#B45309}
 .rk-k.p{background:var(--primary,#DC3737);border-color:var(--primary,#DC3737)}.rk-k.p span,.rk-k.p b,.rk-k.p small{color:#fff}
+.rk-kpis.rk5{grid-template-columns:repeat(5,minmax(0,1fr))}
+.rk-att{cursor:default;gap:8px}.rk-at{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;border:1px solid var(--line,#ECECED)}
+.rk-at b{font-size:22px;font-weight:800;min-width:34px;text-align:center}.rk-at span{flex:1;display:flex;flex-direction:column}.rk-at strong{font-size:13px}.rk-at small{font-size:11.5px;color:var(--muted,#8E8E93)}.rk-at em{font-style:normal;font-weight:800;color:var(--muted,#8E8E93)}
+.rk-at.r{background:#FEF2F2;border-color:#FECACA}.rk-at.r b{color:#DC2626}.rk-at.a{background:#FFFBEB;border-color:#FDE68A}.rk-at.a b{color:#B45309}.rk-at.v{background:#F5F3FF;border-color:#DDD6FE}.rk-at.v b{color:#6D28D9}
+.rk-at:hover{filter:brightness(.98)}.rk-ok{padding:14px;border-radius:12px;background:#F0FDF4;color:#15803D;font-weight:700}
+.rk-note{font-size:11.5px;color:var(--muted,#8E8E93)}.rk-sum{border-top:1px solid var(--line,#ECECED);padding-top:6px;margin-top:2px}
+@media (max-width:1100px){.rk-kpis.rk5{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .rk-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .rk-c{all:unset;box-sizing:border-box;cursor:pointer;background:var(--card,#fff);border:1px solid var(--line,#ECECED);border-radius:var(--r,14px);padding:16px 18px;display:flex;flex-direction:column;gap:10px;min-width:0;min-height:236px;transition:border-color .15s,box-shadow .15s}
 .rk-h{display:flex;align-items:flex-start;gap:10px}.rk-h>div{flex:1;min-width:0}
@@ -165,25 +172,38 @@
     const vbars = vac.length ? `<div class="rk-bars v" style="grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) 92px">${vac.slice(0, 5).map(([j, n, c]) => `<span title="${E(j)}">${E(j)}</span><i><u style="width:${Math.round(n / vmx * 100)}%"></u></i><b>${n} · ${c} pel.</b>`).join('')}</div>${vac.length > 5 ? `<div class="rk-empty">+${vac.length - 5} jabatan lain</div>` : ''}` : '<div class="rk-empty">Tidak ada posisi vacant.</div>';
     const K = D.ket || {};
     const soon = K['HAMPIR JATUH TEMPO'] || 0, late = K['JATUH TEMPO'] || 0, track = Math.max(0, D.open.length - soon - late);
-    const UL = unitList(), uTot = UL.reduce((a, u) => a + u.n, 0), uJenis = UL.length;
-    return `${header('Dashboard · Ringkasan', E(title()), 'Klik angka atau kotak mana pun untuk membuka halaman detailnya. Print bisa pilih: sheet ini saja atau keseluruhan.')}
-  <div class="rk-kpis">
-    ${k('', 'Planning (MPP)', D.planning, 'data-dsub="mpp"', 'Rincian MPP')}
-    ${k('g', 'Actual', D.actual, 'data-go="karyawan"', 'MP Aktif')}
-    ${k('r', 'Vacant', D.vacant, 'data-dsub="vacant"', 'Vacant per Jabatan')}
-    ${k('a', 'Posisi Open', nOpen, 'data-go="mpp" data-dmf="open"', 'MPP terfilter')}
-    ${k('', 'PTK Close', D.closed.length, 'data-go="mpp" data-dmf="close"', 'MPP terfilter')}
-    ${k('p', 'Pelamar Aktif', nPel, 'data-go="pelamar"', 'Data Pelamar')}
+    // HOLD = posisi kosong yang sengaja ditunda: tidak dihitung "belum terpenuhi"
+    const hold = D.holdVac || 0, planE = Math.max(0, D.planning - hold), vacE = Math.max(0, D.vacant - hold);
+    const pctE = planE ? Math.round(D.actual / planE * 100) : 0;
+    const donutE = `<svg width="150" height="150" viewBox="0 0 140 140" role="img" aria-label="Pemenuhan ${pctE} persen"><circle cx="70" cy="70" r="54" fill="none" stroke="#FEE2E2" stroke-width="18"/><circle cx="70" cy="70" r="54" fill="none" stroke="#16A34A" stroke-width="18" stroke-dasharray="${(C * pctE / 100).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 70 70)" stroke-linecap="round"/><text x="70" y="70" text-anchor="middle" font-size="26" font-weight="800" fill="#29292C">${pctE}%</text><text x="70" y="90" text-anchor="middle" font-size="11" fill="#8E8E93">terpenuhi</text></svg>`;
+    // perlu perhatian
+    const noDec = K['BELUM ADA KEPUTUSAN'] || 0;
+    let kLewat = 0, k30 = 0;
+    try { (DATA.aktif || []).forEach((a) => { if (!/^\d{4}-\d{2}-\d{2}/.test(a.akhir || '')) return; const d = diff(a.akhir, TODAY); if (d <= 0) kLewat++; else if (d <= 30) k30++; }); } catch (e) {}
+    const att = [
+      [late, 'r', 'PTK sudah jatuh tempo', 'posisi melewati due date dan belum terisi', 'data-dsub="vacant"'],
+      [soon, 'a', 'PTK hampir jatuh tempo', 'due date dalam waktu dekat', 'data-dsub="vacant"'],
+      [noDec, 'v', 'Posisi kosong belum ada keputusan', 'belum ditetapkan Open / Hold / Close', 'data-go="mpp"'],
+      [kLewat, 'r', 'Kontrak sudah lewat, belum diproses', 'perpanjang atau MP OUT', 'data-kgo="lewat"'],
+      [k30, 'a', 'Kontrak habis ≤ 30 hari', 'siapkan penilaian & keputusan', 'data-kgo="d30"'],
+    ].filter((x) => x[0] > 0);
+    const attHtml = att.length ? att.map(([n, c, t, d, go]) => `<button type="button" class="rk-at ${c}" ${go}><b>${n}</b><span><strong>${t}</strong><small>${d}</small></span><em>→</em></button>`).join('')
+      : '<div class="rk-ok">✓ Tidak ada yang perlu ditindaklanjuti hari ini.</div>';
+    return `${header('Dashboard · Ringkasan', E(title()), 'Gambaran singkat hari ini. Klik kotak mana pun untuk melihat detailnya.')}
+  <div class="rk-kpis rk5">
+    ${k('', 'Kebutuhan (Plan)', planE, 'data-go="mpp"', hold ? `posisi di MPP · tanpa ${hold} HOLD` : 'posisi di MPP')}
+    ${k('g', 'Terisi (Actual)', D.actual, 'data-go="karyawan"', 'karyawan aktif')}
+    ${k('r', 'Kosong (Vacant)', vacE, 'data-dsub="vacant"', hold ? `+ ${hold} ditunda (HOLD)` : 'posisi belum terisi')}
+    ${k('', 'Pemenuhan', pctE + '%', 'data-dsub="grafik"', 'lihat grafik')}
+    ${k('p', 'Pelamar dalam proses', nPel, 'data-go="pelamar"', `untuk ${nOpen + ((D.cont && D.cont.length) || 0)} posisi yang dicari`)}
   </div>
   <div class="rk-grid">
-    <button type="button" class="rk-c" data-dsub="progress"><div class="rk-h"><div><div class="eyebrow">Recruitment Pipeline</div><h2>Progress Rekrutmen</h2></div><em>Lihat detail →</em></div>
-      <div class="rk-bars">${bars}</div></button>
-    <button type="button" class="rk-c" data-dsub="progress"><div class="rk-h"><div><div class="eyebrow">Composition</div><h2>Pemenuhan MPP</h2></div><em>Lihat detail →</em></div>
-      <div class="rk-don">${donut}<div class="rk-leg"><div><i style="background:#16A34A"></i><span>Actual</span><b>${D.actual}</b></div><div><i style="background:#FCA5A5"></i><span>Vacant</span><b>${D.vacant}</b></div><div><i style="background:#ECECED"></i><span>Planning</span><b>${D.planning}</b></div></div></div></button>
-    <button type="button" class="rk-c" data-dsub="vacant"><div class="rk-h"><div><div class="eyebrow">Vacancy</div><h2>Vacant terbanyak</h2></div><em>Vacant per Jabatan →</em></div>${vbars}</button>
-    <div class="rk-c rk-split"><div class="rk-h"><div><div class="eyebrow">Status PTK &amp; Unit</div><h2>Due Date PTK &amp; Populasi Unit</h2></div></div>
-      <button type="button" class="rk-sub" data-dsub="vacant"><div class="rk-st"><div class="g"><span>On Track</span><b>${track}</b></div><div class="a"><span>Hampir jatuh tempo</span><b>${soon}</b></div><div class="r"><span>Jatuh tempo</span><b>${late}</b></div></div><small>Status PTK di Vacant per Jabatan →</small></button>
-      <button type="button" class="rk-sub" data-dsub="unit"><div class="rk-row"><div><span>Populasi Unit</span><b>${uTot}</b></div><div><span>Jenis Unit</span><b>${uJenis}</b></div></div><small>Populasi Unit →</small></button></div>
+    <div class="rk-c rk-att"><div class="rk-h"><div><div class="eyebrow">Tindak lanjut</div><h2>Perlu perhatian</h2></div></div>${attHtml}</div>
+    <button type="button" class="rk-c" data-dsub="grafik"><div class="rk-h"><div><div class="eyebrow">Pemenuhan</div><h2>Berapa yang sudah terisi?</h2></div><em>Grafik →</em></div>
+      <div class="rk-don">${donutE}<div class="rk-leg"><div><i style="background:#16A34A"></i><span>Terisi</span><b>${D.actual}</b></div><div><i style="background:#FCA5A5"></i><span>Kosong</span><b>${vacE}</b></div>${hold ? `<div><i style="background:#CBD5E1"></i><span>Ditunda (HOLD)</span><b>${hold}</b></div>` : ''}<div class="rk-sum"><span>Kebutuhan</span><b>${planE}</b></div></div></div></button>
+    <button type="button" class="rk-c" data-dsub="progress"><div class="rk-h"><div><div class="eyebrow">Rekrutmen</div><h2>Pelamar sedang di tahap apa?</h2></div><em>Detail →</em></div>
+      <div class="rk-bars">${bars}</div><small class="rk-note">Jumlah pelamar aktif di tiap tahap, untuk posisi yang sedang dicari.</small></button>
+    <button type="button" class="rk-c" data-dsub="vacant"><div class="rk-h"><div><div class="eyebrow">Kekosongan</div><h2>Jabatan yang masih kosong</h2></div><em>Detail →</em></div>${vbars}<small class="rk-note">Angka = jumlah posisi kosong · pel. = pelamar aktif untuk jabatan itu.</small></button>
   </div>`;
   }
 

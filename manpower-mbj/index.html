@@ -987,7 +987,9 @@ function derive() {
   open.forEach((p) => { const act = candidates(p).filter((c) => c.st === 'pr' || c.st === 'hd').length; pipe[stageIdx(p)] += Math.max(act, act ? 0 : 1); });
   const vacJab = {}; P.filter(isVacant).forEach((p) => { const j = (p.jabatan || '–').trim(); (vacJab[j] = vacJab[j] || []).push(p); });
   const unitTot = DATA.units.reduce((a, b) => a + b.jumlah, 0);
-  return { P, planning, vacant, actual, open, cont, closed, ket, openCands, allCands, pipe, vacJab, unitTot };
+  // posisi kosong yang sengaja ditunda (HOLD) tidak dihitung sebagai 'belum terpenuhi'
+  const holdVac = P.filter((p) => isVacant(p) && /^hold$/i.test(String(p.status || '').trim())).length;
+  return { P, planning, vacant, actual, open, cont, closed, ket, openCands, allCands, pipe, vacJab, unitTot, holdVac };
 }
 
 // ---------- charts ----------
@@ -1108,7 +1110,7 @@ function pageDashboard(D) {
   ${kpis(D)}
   <div class="grid">
     <div class="card s8"><div class="ch"><div><div class="eyebrow">Recruitment Pipeline</div><h2>Progress Kandidat & Rekrutmen</h2><p>Jumlah kandidat/posisi berdasarkan tahap terakhir.</p></div><span class="pill live">Live data</span></div>${areaChart(D.pipe)}</div>
-    <div class="card s4"><div class="ch"><div><div class="eyebrow">Composition</div><h2>Pemenuhan MPP</h2><p>Actual dibandingkan vacant.</p></div></div>${donutChart(D.actual, D.vacant)}</div>
+    <div class="card s4"><div class="ch"><div><div class="eyebrow">Composition</div><h2>Pemenuhan MPP</h2><p>Actual dibandingkan vacant.</p></div></div>${donutChart(D.actual, D.vacant - (D.holdVac || 0))}</div>
     <div class="card s5"><div class="ch"><div><div class="eyebrow">Vacancy</div><h2>Vacant per Jabatan</h2><p>Kebutuhan kosong berdasarkan posisi.</p></div><span class="pill">${D.vacant} vacant • ${vacCands} kandidat</span></div>${vac.length ? hbars(vac, (i) => ['#2563EB', '#0D9488', '#7C3AED', '#D97706', '#DB2777', '#0891B2', '#65A30D', '#4F46E5', '#EA580C', '#475569'][i % 10]) : '<div class="empty">Tidak ada vacant.</div>'}</div>
     <div class="card s7"><div class="ch"><div><div class="eyebrow">Vacant Detail</div><h2>Resume Vacant per Jabatan</h2><p>Klik jabatan untuk melihat kandidat terkait.</p></div></div>${resumeVacant(D)}</div>
   </div>
@@ -1855,7 +1857,9 @@ function derive() {
   closed.forEach((p) => { if (p.close && p.close.slice(0, 7) === TODAY.slice(0, 7)) pipe[8]++; });
   const vacJab = {}; P.filter(isVacant).forEach((p) => { const j = (p.jabatan || '–').trim(); (vacJab[j] = vacJab[j] || []).push(p); });
   const unitTot = DATA.units.reduce((a, b) => a + b.jumlah, 0);
-  return { P, planning, vacant, actual, open, cont, closed, ket, openCands, allCands, pipe, vacJab, unitTot };
+  // posisi kosong yang sengaja ditunda (HOLD) tidak dihitung sebagai 'belum terpenuhi'
+  const holdVac = P.filter((p) => isVacant(p) && /^hold$/i.test(String(p.status || '').trim())).length;
+  return { P, planning, vacant, actual, open, cont, closed, ket, openCands, allCands, pipe, vacJab, unitTot, holdVac };
 }
 function resumeVacant(D) {
   const entries = Object.entries(D.vacJab).sort((a, b) => b[1].length - a[1].length);
@@ -2094,7 +2098,7 @@ function pageDashboard(D) {
   ${kpis(D)}
   <div class="grid">
     <div class="card s8"><div class="ch"><div><div class="eyebrow">Recruitment Pipeline</div><h2>Progress Kandidat & Rekrutmen</h2><p>Pelamar posisi open per tahap terakhir${jf ? ` · ${esc(jf)}` : ''}: aktif vs tidak aktif.</p></div><span class="pill live">Live data</span></div>${pipeChart(act, off)}</div>
-    <div class="card s4"><div class="ch"><div><div class="eyebrow">Composition</div><h2>Pemenuhan MPP</h2><p>Actual dibandingkan vacant.</p></div></div>${donutChart(D.actual, D.vacant)}</div>
+    <div class="card s4"><div class="ch"><div><div class="eyebrow">Composition</div><h2>Pemenuhan MPP</h2><p>Actual dibandingkan vacant.</p></div></div>${donutChart(D.actual, D.vacant - (D.holdVac || 0))}</div>
     <div class="card s5 vac-card"><div class="ch"><div><div class="eyebrow">Vacancy</div><h2>Vacant per Jabatan</h2><p>Kebutuhan kosong berdasarkan posisi.</p></div><span class="pill">${D.vacant} vacant • ${vacCands} kandidat</span></div>${vac.length ? hbars(vac, (i) => ['#2563EB', '#0D9488', '#7C3AED', '#D97706', '#DB2777', '#0891B2', '#65A30D', '#4F46E5', '#EA580C', '#475569'][i % 10]) : '<div class="empty">Tidak ada vacant.</div>'}${vacStats(D)}</div>
     <div class="card s7"><div class="ch"><div><div class="eyebrow">Vacant Detail</div><h2>Resume Vacant per Jabatan</h2><p>Klik "Lihat detail" untuk memfilter Summary Progress Rekrutmen.</p></div></div>${resumeVacant(D)}</div>
   </div>
@@ -4771,7 +4775,7 @@ try { const f = sessionStorage.getItem('mp5-flash'); if (f) { sessionStorage.rem
   }, true);
   try { after(); } catch (e) {}
 })();
-</script><!--/permx--><script src="../spreadsheet-inline.js?v=20261125c"></script><script src="../unit-population-detail.js?v=20261123k"></script><script src="../mp-private.js?v=20261205a"></script><script src="../mp-cols.js?v=20261128c"></script><script src="../activity-log.js?v=20261123k" data-kind="manpower"></script><script src="../otp-login.js?v=20261123k"></script><script src="../form-data-karyawan.js?v=20261123k"></script><script src="../candidate-resume.js?v=20261123k"></script><script src="../manpower-dash.js?v=20261206b"></script><script id="portal-name-sync">
+</script><!--/permx--><script src="../spreadsheet-inline.js?v=20261125c"></script><script src="../unit-population-detail.js?v=20261123k"></script><script src="../mp-private.js?v=20261205a"></script><script src="../mp-cols.js?v=20261128c"></script><script src="../activity-log.js?v=20261123k" data-kind="manpower"></script><script src="../otp-login.js?v=20261123k"></script><script src="../form-data-karyawan.js?v=20261123k"></script><script src="../candidate-resume.js?v=20261123k"></script><script src="../manpower-dash.js?v=20261206c"></script><script id="portal-name-sync">
 // Nama portal mengikuti "Edit nama portal" di Monitoring MPP Achievement (tabel portal_display_settings).
 (function () {
   var KEY = 'portal-name:' + 'mbj';
@@ -4819,7 +4823,7 @@ try { const f = sessionStorage.getItem('mp5-flash'); if (f) { sessionStorage.rem
 <script>window.KTA_SYSTEM_LINKS = { repo: 'matthewyoga2014-design/kmb-purchasing-logistik', path: 'manpower-mbj/index.html', supabase: 'https://supabase.com/dashboard/project/yoviojbfyvgpllxisjvy', script: 'https://script.google.com/d/1Wvtoe-H4gmyVkA-UDI2g0A19dLa1EjKvMjLmtTl7ktsGJ-zDGymcb-Fx/edit', drive: 'https://drive.google.com/drive/folders/11RTwJfP21J8Yna8_jQg_CeqCATwi5UcG' };</script>
 <script src="../kta-ops.js?v=20261123k"></script>
 <script src="../kta-approval.js?v=20261205a"></script>
-<script src="../print-pilih.js?v=20261123s"></script><script src="../mp-kontrak.js?v=20261206d"></script><script src="../mp-grafik.js?v=20261206b"></script>
+<script src="../print-pilih.js?v=20261123s"></script><script src="../mp-kontrak.js?v=20261206e"></script><script src="../mp-grafik.js?v=20261206c"></script>
 <script>/* Pilihan Print: sheet ini / keseluruhan */
 (function () {
   if (!window.PrintPilih) return;

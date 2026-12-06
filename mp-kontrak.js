@@ -168,7 +168,7 @@
     let out = _dash.apply(this, arguments);
     try {
       const R = rows().filter((r) => r.akhir), lw = R.filter((r) => r.d <= 0 && !r.stop).length, d30 = R.filter((r) => r.d > 0 && r.d <= 30).length;
-      if (lw || d30) {
+      if ((lw || d30) && ui.dsub && ui.dsub !== 'ringkasan') {   // di Ringkasan sudah ada di kotak 'Perlu perhatian'
         const ban = `<button type="button" class="kt-rem" data-kgo="${lw ? 'lewat' : 'd30'}"><b>⏰ Pengingat kontrak</b><span>${lw ? `<b>${lw}</b> sudah lewat akhir kontrak` : ''}${lw && d30 ? ' · ' : ''}${d30 ? `<b>${d30}</b> habis dalam 30 hari` : ''}</span><u>Lihat Kontrak & Penilaian →</u></button>`;
         out = out.replace(/(<div class="ph">[\s\S]*?<\/div>\s*<\/div>)/, '$1' + ban);
         if (out.indexOf('kt-rem') < 0) out = ban + out;
