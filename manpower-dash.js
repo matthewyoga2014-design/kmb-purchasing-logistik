@@ -1251,16 +1251,103 @@ tr.ptk-hold [data-cands],tr.ptk-hold [data-delpos]{opacity:.45;cursor:not-allowe
     document.head.appendChild(st);
   }
 
-  // ===== Pindahkan pelamar ke posisi (row) lain: tanpa input ulang, semua tanggal & berkas ikut pindah =====
+  // ===== Pindahkan pelamar ke posisi (row) lain dalam portal ini (Hauling <-> Mining boleh, satu data) =====
+  // Satu langkah: klik "Pindahkan" -> daftar posisi (disarankan: jabatan sama yang masih dicari) -> klik -> konfirmasi.
+  // Juga bisa lewat isian "Pindah ke posisi" di form Edit pelamar.
   if (typeof openCands === 'function' && typeof ketFromCands === 'function') {
-    const GRP = [['open', 'Open'], ['continue', 'Continue'], ['hold', 'Hold'], ['close', 'Close'], ['none', 'Tanpa status'], ['all', 'Semua posisi']];
-    const grpOf = (p) => { const s = String(p.status || '').trim().toLowerCase(); return ['open', 'continue', 'hold', 'close'].includes(s) ? s : 'none'; };
+    const stOf = (p) => { const s = String(p.status || '').trim().toLowerCase(); return ['open', 'continue', 'hold', 'close'].includes(s) ? s : 'none'; };
+    const ST_LBL = { open: 'Open', continue: 'Continue', hold: 'Hold', close: 'Close', none: 'Tanpa status' };
     const owner = () => typeof IS_OWNER !== 'undefined' && !!IS_OWNER;
-    const posLbl = (p) => `No. ${p.no} · ${p.jabatan || '-'} · ${/^vacant$/i.test(p.nama || '') ? 'Vacant' : (p.nama || '-')}${p.area ? ' · ' + p.area : ''}${p.ptk ? ' · ' + p.ptk : ''}`;
+    const vac = (p) => /^vacant$/i.test(String(p.nama || '').trim()) || !String(p.nama || '').trim();
+    const jab = (p) => String(p.jabatan || '').trim().toLowerCase();
+    const posTxt = (p) => `No. ${p.no} · ${p.jabatan || '-'} · ${vac(p) ? 'Vacant' : (p.nama || '-')}${p.area ? ' · ' + p.area : ''}`;
+    function canMove(idx, ci) {
+      const src = DATA.positions[idx]; if (!src) return null; materialize(src); const c = src.cands[ci]; if (!c) return null;
+      if (isHold(src) && !owner()) { toast(holdMsg(src) + ' Hanya Pemilik yang bisa memindahkan pelamar dari posisi HOLD.', true); return null; }
+      if (!vac(src) && normName(src.nama) === normName(c.name)) { toast(`${c.name} sedang mengisi posisi No. ${src.no}, jadi tidak dipindah dari sini.`, true); return null; }
+      return { src, c };
+    }
+    // urutan: disarankan (jabatan sama & Open/Continue) -> Open/Continue lain -> tanpa status -> Close -> Hold
+    function targets(idx) {
+      const src = DATA.positions[idx], j = jab(src), rank = { open: 1, continue: 1, none: 2, close: 3, hold: 4 };
+      return DATA.positions.map((p, i) => ({ p, i, st: stOf(p) })).filter((x) => x.i !== idx)
+        .map((x) => ({ ...x, sug: jab(x.p) === j && (x.st === 'open' || x.st === 'continue'), lock: isHold(x.p) && !owner() }))
+        .sort((a, b) => (b.sug - a.sug) || (rank[a.st] - rank[b.st]) || (a.p.no - b.p.no));
+    }
+    async function doMove(idx, name, t) {
+      const src = DATA.positions[idx], dst = DATA.positions[t]; if (!src || !dst) return false;
+      if (isHold(dst) && !owner()) { toast(`Posisi No. ${dst.no} sedang HOLD. Hanya Pemilik yang bisa memindahkan pelamar ke posisi HOLD.`, true); return false; }
+      const nm = normName(name);
+      window.__holdBypass = owner();
+      let ok;
+      try {
+        ok = await commit((S) => {
+          const a = S.positions[idx], b = S.positions[t]; if (!a || !b) return;
+          materialize(a); materialize(b);
+          const k = a.cands.findIndex((x) => normName(x.name) === nm); if (k < 0) return;
+          const rec = a.cands.splice(k, 1)[0];
+          b.cands.push(rec);
+          if (rec.status === 'Diterima' && vac(b)) b.nama = rec.name;
+          a.ket = ketFromCands(a.cands); b.ket = ketFromCands(b.cands);
+          try { sessionStorage.setItem('mp5-cands', String(t)); } catch (e) {}
+        }, `${name} dipindah ke No. ${dst.no} ${dst.jabatan || ''}.`);
+      } finally { window.__holdBypass = false; }
+      if (ok !== false && window.KTALog) KTALog.log(`Pindah pelamar ${name}`, [`No. ${src.no} ${src.jabatan || ''} → No. ${dst.no} ${dst.jabatan || ''}${dst.status ? ' (' + dst.status + ')' : ''}`]);
+      return ok;
+    }
+    function picker(idx, ci) {
+      const m = canMove(idx, ci); if (!m) return;
+      const { src, c } = m, L = targets(idx);
+      FORM = null;
+      const card = (x) => `<button type="button" class="mvc${x.lock ? ' lock' : ''}" data-mvt="${x.i}" ${x.lock ? 'disabled' : ''}>
+          <span class="mvn">No. ${x.p.no}</span><span class="mvm"><b>${esc(x.p.jabatan || '-')}</b><small>${esc(vac(x.p) ? 'Vacant' : x.p.nama)}${x.p.area ? ' · ' + esc(x.p.area) : ''}${x.p.ptk ? ' · ' + esc(x.p.ptk) : ''}</small></span>
+          <span class="mvs s-${x.st}">${x.lock ? '🔒 ' : ''}${ST_LBL[x.st]}</span></button>`;
+      const grp = (title, list) => list.length ? `<div class="mvg">${title} <span>${list.length}</span></div>${list.map(card).join('')}` : '';
+      const draw = (q) => {
+        const qq = String(q || '').toLowerCase().trim();
+        const F = qq ? L.filter((x) => (posTxt(x.p) + ' ' + (x.p.ptk || '') + ' ' + ST_LBL[x.st]).toLowerCase().includes(qq)) : L;
+        const sug = F.filter((x) => x.sug), rest = F.filter((x) => !x.sug);
+        document.getElementById('mvList').innerHTML = (grp('Disarankan · jabatan sama yang masih dicari', sug) +
+          grp('Open / Continue', rest.filter((x) => x.st === 'open' || x.st === 'continue')) +
+          grp('Tanpa status', rest.filter((x) => x.st === 'none')) +
+          grp('Close', rest.filter((x) => x.st === 'close')) +
+          grp('Hold', rest.filter((x) => x.st === 'hold'))) || '<div class="small" style="padding:14px">Tidak ada posisi yang cocok.</div>';
+      };
+      document.getElementById('dialog').innerHTML = `<button type="button" class="x" id="mClose" aria-label="Tutup">×</button>
+        <div class="eyebrow">Pindahkan pelamar · dari No. ${src.no} ${esc(src.jabatan || '')}</div><h2 id="mTitle" style="font-size:19px;margin-bottom:4px">${esc(c.name)}</h2>
+        <p class="small" style="margin:0 0 10px">Pilih posisi tujuan. Semua data pelamar (tanggal tiap tahap, status, catatan, berkas) ikut pindah.${owner() ? '' : ' Posisi HOLD 🔒 hanya bisa diatur Pemilik.'}</p>
+        <input type="search" id="mvQ" class="mvq" placeholder="Cari jabatan, nomor, nama, Hauling / Mining…" aria-label="Cari posisi">
+        <div id="mvList" class="mvl"></div>
+        <div id="mvOk" class="mvok" hidden></div>`;
+      document.getElementById('modal').hidden = false;
+      draw('');
+      const q = document.getElementById('mvQ'); q.oninput = () => draw(q.value); setTimeout(() => q.focus(), 30);
+      document.getElementById('dialog').onclick = async (e) => {
+        const t = e.target.closest('[data-mvt]');
+        if (t && !t.disabled) {
+          const dst = DATA.positions[+t.dataset.mvt], box = document.getElementById('mvOk');
+          box.hidden = false;
+          box.innerHTML = `<div>Pindahkan <b>${esc(c.name)}</b> ke <b>No. ${dst.no} ${esc(dst.jabatan || '')}</b>${dst.area ? ' (' + esc(dst.area) + ')' : ''}?</div><div class="mvb"><button type="button" class="btn btn-g" data-mvx="0">Batal</button><button type="button" class="btn btn-p" data-mvx="${t.dataset.mvt}">Pindahkan</button></div>`;
+          box.scrollIntoView({ block: 'nearest' });
+          return;
+        }
+        const x = e.target.closest('[data-mvx]');
+        if (x) {
+          if (x.dataset.mvx === '0') { document.getElementById('mvOk').hidden = true; return; }
+          x.disabled = true; x.textContent = 'Memindahkan…';
+          const ok = await doMove(idx, c.name, +x.dataset.mvx);
+          if (ok === false) { x.disabled = false; x.textContent = 'Pindahkan'; return; }
+          document.getElementById('dialog').onclick = null;
+          openCands(+x.dataset.mvx);
+        }
+      };
+    }
+    // tombol "Pindahkan" di kartu pelamar
     const _oc = openCands;
     openCands = function (idx) {
       const r = _oc.apply(this, arguments);
       try {
+        const d = document.getElementById('dialog'); if (d) d.onclick = null;
         if (!CAN_EDIT) return r;
         document.querySelectorAll('#dialog .cc .acts [data-ecand]').forEach((b) => {
           if (b.parentNode.querySelector('[data-mvcand]')) return;
@@ -1269,65 +1356,57 @@ tr.ptk-hold [data-cands],tr.ptk-hold [data-delpos]{opacity:.45;cursor:not-allowe
       } catch (e) {}
       return r;
     };
-    async function moveForm(idx, ci) {
-      const P = DATA.positions, src = P[idx]; if (!src) return;
-      materialize(src); const c = src.cands[ci]; if (!c) return;
-      if (isHold(src) && !owner()) { toast(holdMsg(src) + ' Hanya Pemilik yang bisa memindahkan pelamar dari posisi HOLD.', true); return; }
-      if (!/^vacant$/i.test(src.nama || '') && normName(src.nama) === normName(c.name)) { toast(`${c.name} sedang mengisi posisi No. ${src.no}. Pelamar yang sudah mengisi posisi tidak dipindah dari sini.`, true); return; }
-      const g0 = ['open', 'continue', 'none', 'close', 'hold'].find((g) => P.some((p, i) => i !== idx && grpOf(p) === g)) || 'all';
-      openForm({
-        eyebrow: `Pindahkan pelamar · dari No. ${src.no} ${esc(src.jabatan || '')}`, title: c.name,
-        intro: 'Semua data pelamar (tanggal tiap tahap, status, catatan, berkas) ikut pindah ke posisi tujuan. Tidak perlu input ulang.',
-        values: { grp: g0, tgt: '' },
-        sections: [{ fields: [
-          { k: 'grp', label: '1. Status posisi tujuan', type: 'select', options: GRP, req: true },
-          { k: 'tgt', label: '2. Posisi (row) tujuan', type: 'select', options: [['', '— pilih posisi —']], req: true, full: true },
-        ] }],
-        submit: 'Pindahkan',
-        onSave: async (v) => {
-          const t = +v.tgt, dst = P[t];
-          const er = document.getElementById('ferr'), fail = (m) => { er.textContent = m; er.hidden = false; return false; };
-          if (!dst || t === idx) return fail('Pilih posisi tujuan.');
-          if (isHold(dst) && !owner()) return fail(`Posisi No. ${dst.no} sedang HOLD (terkunci). Hanya Pemilik yang bisa memindahkan pelamar ke posisi HOLD.`);
-          const nm = normName(c.name);
-          window.__holdBypass = owner();
-          let ok;
-          try {
-            ok = await commit((S) => {
-              const a = S.positions[idx], b = S.positions[t]; if (!a || !b) return;
-              materialize(a); materialize(b);
-              let k = ci; if (!a.cands[k] || normName(a.cands[k].name) !== nm) k = a.cands.findIndex((x) => normName(x.name) === nm);
-              if (k < 0) return;
-              const rec = a.cands.splice(k, 1)[0];
-              b.cands.push(rec);
-              if (rec.status === 'Diterima' && /^vacant$/i.test(b.nama || '')) b.nama = rec.name;
-              a.ket = ketFromCands(a.cands); b.ket = ketFromCands(b.cands);
-              try { sessionStorage.setItem('mp5-cands', String(t)); } catch (e) {}
-            }, `${c.name} dipindah dari No. ${src.no} ke No. ${dst.no} (${dst.jabatan}).`);
-          } finally { window.__holdBypass = false; }
-          if (ok !== false && window.KTALog) KTALog.log(`Pindah pelamar ${c.name}`, [`No. ${src.no} ${src.jabatan} → No. ${dst.no} ${dst.jabatan}${dst.status ? ' (' + dst.status + ')' : ''}`]);
-          return ok;
-        },
-      });
-      const gs = document.getElementById('f_grp'), ts = document.getElementById('f_tgt');
-      const fill = () => {
-        const g = gs.value, list = P.map((p, i) => [p, i]).filter(([p, i]) => i !== idx && (g === 'all' || grpOf(p) === g));
-        ts.innerHTML = `<option value="">${list.length ? '— pilih posisi —' : 'Tidak ada posisi dengan status ini'}</option>` + list.map(([p, i]) => {
-          const lock = isHold(p) && !owner();
-          return `<option class="mv-opt" value="${i}"${lock ? ' disabled' : ''}>${esc(posLbl(p))}${g === 'all' ? ' · ' + (p.status || 'Tanpa status') : ''}${lock ? ' · 🔒 HOLD (khusus Pemilik)' : ''}</option>`;
-        }).join('');
+    // isian "Pindah ke posisi" di form Edit pelamar
+    if (typeof candForm === 'function') {
+      const _cf = candForm;
+      candForm = function (idx, ci) {
+        const r = _cf.apply(this, arguments);
+        try {
+          if (ci == null || !CAN_EDIT || !FORM) return r;
+          const src = DATA.positions[idx], c = src && src.cands && src.cands[ci]; if (!c) return r;
+          if (!vac(src) && normName(src.nama) === normName(c.name)) return r;
+          if (isHold(src) && !owner()) return r;
+          const L = targets(idx);
+          const opt = (x) => `<option value="${x.i}"${x.lock ? ' disabled' : ''}>${esc(posTxt(x.p))} · ${ST_LBL[x.st]}${x.lock ? ' 🔒' : ''}</option>`;
+          const html = `<div class="fsec">Posisi</div><div class="fgrid"><label class="full"><span class="fl">Pindah ke posisi</span><select id="mvSel">
+            <option value="">Tetap di No. ${src.no} · ${esc(src.jabatan || '')} (sekarang)</option>
+            ${L.some((x) => x.sug) ? `<optgroup label="Disarankan · jabatan sama yang masih dicari">${L.filter((x) => x.sug).map(opt).join('')}</optgroup>` : ''}
+            <optgroup label="Posisi lain">${L.filter((x) => !x.sug).map(opt).join('')}</optgroup></select>
+            <small class="small">Pilih posisi lain bila pelamar ini dialihkan. Semua data ikut pindah setelah Simpan.</small></label></div>`;
+          const ferr = document.getElementById('ferr'); if (ferr) ferr.insertAdjacentHTML('beforebegin', html);
+          const save = FORM.onSave, name0 = c.name;
+          FORM.onSave = async (v) => {
+            const sel = document.getElementById('mvSel'), t = sel && sel.value !== '' ? +sel.value : null;
+            const ok = await save(v);
+            if (ok === false || t == null) return ok;
+            const nm = (v && v.name) || name0;
+            await doMove(idx, nm, t);
+            setTimeout(() => openCands(t), 0);
+            return ok;
+          };
+        } catch (e) {}
+        return r;
       };
-      if (gs && ts) { gs.addEventListener('change', fill); fill(); }
-      const ferr = document.getElementById('ferr');
-      if (ferr) ferr.insertAdjacentHTML('beforebegin', `<div class="mvnote">Status pelamar sekarang: <b>${esc(c.status || 'Aktif')}</b>. Posisi asal: No. ${src.no} ${esc(src.jabatan || '')} (${esc(src.status || 'tanpa status')}).${owner() ? '' : ' Posisi HOLD terkunci: hanya Pemilik yang bisa memindahkan pelamar ke / dari posisi HOLD.'}</div>`);
     }
     document.addEventListener('click', (e) => {
       const b = e.target.closest('[data-mvcand]'); if (!b) return;
       e.preventDefault(); e.stopPropagation();
       if (!CAN_EDIT) return;
       const [i, ci] = b.dataset.mvcand.split(':').map(Number);
-      moveForm(i, ci);
+      picker(i, ci);
     }, true);
+    const st = document.createElement('style');
+    st.textContent = `.mvq{width:100%;box-sizing:border-box;padding:9px 12px;border:1px solid #e0e0e3;border-radius:10px;font:inherit;margin-bottom:8px}
+.mvl{max-height:52vh;overflow:auto;display:flex;flex-direction:column;gap:6px;padding:2px}
+.mvg{font-size:11.5px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#71717a;margin:8px 2px 2px}.mvg span{background:#f0f0f1;border-radius:999px;padding:1px 7px;margin-left:4px}
+.mvc{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:1px solid #e6e6e8;background:#fff;border-radius:12px;padding:9px 12px;font:inherit;color:inherit;cursor:pointer}
+.mvc:hover{border-color:var(--primary,#dc3737);background:#fffafa}.mvc.lock{opacity:.55;cursor:not-allowed}
+.mvn{font-weight:800;min-width:52px;color:#52525b}.mvm{flex:1;display:flex;flex-direction:column}.mvm small{color:#71717a;font-size:12px}
+.mvs{font-size:11.5px;font-weight:800;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.mvs.s-open{background:#DCFCE7;color:#15803D}.mvs.s-continue{background:#DBEAFE;color:#1D4ED8}.mvs.s-hold{background:#E2E8F0;color:#475569}.mvs.s-close{background:#F4F4F5;color:#52525b}.mvs.s-none{background:#EDE9FE;color:#5B21B6}
+.mvok{position:sticky;bottom:0;margin-top:10px;padding:12px;border:1px solid #fcd34d;background:#fffbeb;border-radius:12px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.mvb{display:flex;gap:8px}.btn.mv{color:#1D4ED8}`;
+    document.head.appendChild(st);
   }
 
   try { soTheme(); soHead(); } catch (e) {}
