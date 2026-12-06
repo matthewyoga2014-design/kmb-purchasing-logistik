@@ -2211,8 +2211,8 @@ function applyState(st){ STATE=ensureCols(st||EMPTY()); lastJson=JSON.stringify(
   /* Foto/bukti lama tetap tersambung walau nama project / nama item diganti:
      bukti yang project-nya tidak dikenali lagi (mis. project "MBJ" sudah diganti nama) dicocokkan lewat unit (no. lambung)
      atau lewat nama item di project yang sama. */
-  (S.dok||[]).forEach(d=>{ if(d.projectId&&d.kirimId) return;
-    const u=d.unitKode?S.units.find(x=>x.kode===d.unitKode):null;
+  (S.dok||[]).forEach(d=>{ const u=muDocUnit(d); if(u){ d.unitId=u.id; d.unitKodeAsli=d.unitKodeAsli||d.unitKode; d.unitKode=u.kode; }
+    if(d.projectId&&d.kirimId) return;
     if(!d.projectId&&u) d.projectId=u.projectId;
     if(!d.kirimId){ const k=(u&&u.kirimId&&S.kirim.find(x=>x.id===u.kirimId))||S.kirim.find(x=>x.projectId===d.projectId&&String(x.tipe||"").trim().toLowerCase()===String(d.tipe||"").trim().toLowerCase()); if(k){ d.kirimId=k.id; if(!d.projectId) d.projectId=k.projectId; } } });
   S.revisi=STATE.revisi.slice().sort((a,b)=>String(b.waktu).localeCompare(String(a.waktu)));
@@ -2262,7 +2262,7 @@ function applyOpsLocal(st,ops){ ops.forEach(o=>{ if(!st[o.col]) st[o.col]=[];
    - Gagal karena server sibuk / koneksi putus / batas waktu → dicoba ulang otomatis (maks. 4x).
    - Sebelum mencoba ulang, data server dicek: "tambah" yang ternyata sudah masuk tidak dikirim dua kali. */
 const MU_Q=[]; let MU_QRUN=false;
-const MU_CODE_VER="2026.12.06", MU_SRV={ver:"",at:0,ok:0,fail:0,lastErr:""};
+const MU_CODE_VER="2026.12.06b", MU_SRV={ver:"",at:0,ok:0,fail:0,lastErr:""};
 const muSleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function muPostOps(ops){
   const {data}=await sb.auth.getSession(); const token=data&&data.session&&data.session.access_token;
@@ -3830,7 +3830,19 @@ function saveSlotEdit(k){
   const btn=box.querySelector('[data-act="slotEditSave"]'); if(btn){ btn.disabled=true; btn.textContent="Menyimpan…"; }
   store.batch(ops).then(()=>{ SLOT_EDIT.delete(k.id); rk(); toast(`${ops.length} baris unit ${k.tipe} disimpan.`); }).catch(()=>{ if(btn){ btn.disabled=false; btn.textContent="Simpan semua"; } });
 }
-const docsOfUnit = u => (S.dok||[]).filter(d=>d.unitKode && d.unitKode===u.kode);
+const docsOfUnit = u => (S.dok||[]).filter(d=>(d.unitId&&d.unitId===u.id)||(d.unitKode && d.unitKode===u.kode));
+/* Bukti → unit, tahan terhadap nomor lambung yang diganti:
+   ID unit → no. lambung persis → tanpa spasi/strip ("TONLY-05" = "TONLY - 05") → angka sama di project & item yang sama ("DT 375" → "SUM-375", hanya bila tepat satu). */
+function muNormKode(k){ return String(k==null?"":k).replace(/\.0+$/,"").replace(/[\s\-_.()（）]/g,"").toUpperCase(); }
+function muNumKode(k){ const m=String(k==null?"":k).replace(/\.0+$/,"").match(/\d+/g); return m?String(Number(m[m.length-1])):""; }
+function muDocUnit(d){ const U=S.units||[];
+  if(d.unitId){ const a=U.find(u=>u.id===d.unitId); if(a) return a; }
+  if(!d.unitKode) return null; const k=String(d.unitKode).replace(/\.0+$/,"");
+  let u=U.find(x=>x.kode===k); if(u) return u;
+  const n=muNormKode(k), a=U.filter(x=>muNormKode(x.kode)===n); if(a.length===1) return a[0];
+  const num=muNumKode(k); if(!num) return null;
+  const c=U.filter(x=>muNumKode(x.kode)===num&&String(x.tipe||"").toLowerCase()===String(d.tipe||"").toLowerCase()&&(!d.projectId||x.projectId===d.projectId));
+  return c.length===1?c[0]:null; }
 function tahapOfUnit(u){ const m=nextMobOf(u);
   return u.status==="Persiapan kirim"?"Muat di asal":u.status==="Dalam perjalanan"?"Dalam perjalanan":u.status==="Mobilisasi"||(m&&m.status==="Berjalan")?"Mobilisasi berangkat":u.status==="Beroperasi"?"Sampai area kerja":"Tiba di lokasi"; }
 function buktiBtn(u){ const n=docsOfUnit(u).length;
@@ -4343,7 +4355,7 @@ function renderUnit(){
 /* Foto per unit: gunakan layanan upload dokumentasi Drive yang sudah ada,
    dengan projectId + unitKode, juga untuk populasi existing tanpa kirimId. */
 const MU_PHOTO={unitId:"",selected:[],busy:false,view:""};
-function muPhotoRecords(u){return (S.dok||[]).filter(d=>u&&d.unitKode===u.kode&&(!d.projectId||d.projectId===u.projectId)
+function muPhotoRecords(u){return (S.dok||[]).filter(d=>u&&((d.unitId&&d.unitId===u.id)||d.unitKode===u.kode)&&(!d.projectId||d.projectId===u.projectId)
  &&d.fileId&&(/^image\/(jpeg|png|webp|gif)/i.test(String(d.mime||""))||/\.(png|jpe?g|webp)$/i.test(String(d.fileName||""))))
  .sort((a,b)=>String(b.waktu||"").localeCompare(String(a.waktu||"")));}
 function muPhotoImg(d,n){return /^[\w-]{12,}$/.test(String(d.fileId||""))?"https://drive.google.com/thumbnail?id="+encodeURIComponent(d.fileId)+"&sz=w"+n:"";}
@@ -4390,7 +4402,7 @@ async function muPhotoSend(){
   try{
    $("#muPhotoProgress").textContent="Mengunggah "+(done+1)+" dari "+files.length+"…";
    const file=await prepFile(p.file);
-   await sheetOp({col:"dokumentasi",action:"upload",id:uid(),file,data:{projectId:u.projectId,kirimId:u.kirimId||"",tipe:u.tipe,unitKode:u.kode,tahap:"Foto Unit",tanggal:todayStr(),lokasi:u.lokasi,catatan:"Foto unit "+u.kode}});
+   await sheetOp({col:"dokumentasi",action:"upload",id:uid(),file,data:{projectId:u.projectId,kirimId:u.kirimId||"",tipe:u.tipe,unitKode:u.kode,unitId:u.id,tahap:"Foto Unit",tanggal:todayStr(),lokasi:u.lokasi,catatan:"Foto unit "+u.kode}});
    URL.revokeObjectURL(p.src);MU_PHOTO.selected.splice(MU_PHOTO.selected.indexOf(p),1);done++;
   }catch(err){toast("Unggah terhenti. "+done+" foto berhasil; sisa foto bisa dicoba lagi.");console.error("Foto unit upload",err);break;}
  }
@@ -5687,7 +5699,7 @@ function openUpload(pre){
       if(!files.length){ toast("Pilih minimal satu file."); return false; }
       const big=files.find(f=>!/^image\//.test(f.type)&&f.size>8*1024*1024); if(big){ toast(`${big.name} lebih dari 8 MB.`); return false; }
       const k=S.kirim.find(x=>x.id===d.kirimId);
-      const meta={tahap:d.tahap,kirimId:d.kirimId,projectId:k?k.projectId:(P&&P.id),tipe:k?k.tipe:"",unitKode:d.unitKode,tanggal:d.tanggal,lokasi:d.lokasi,catatan:d.catatan};
+      const meta={tahap:d.tahap,kirimId:d.kirimId,projectId:k?k.projectId:(P&&P.id),tipe:k?k.tipe:"",unitKode:d.unitKode,unitId:((S.units||[]).find(x=>x.kode===d.unitKode&&(!k||x.projectId===k.projectId))||{}).id||"",tanggal:d.tanggal,lokasi:d.lokasi,catatan:d.catatan};
       uploadFiles(files,meta); }
   });
 }

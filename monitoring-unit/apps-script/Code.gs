@@ -28,7 +28,7 @@
 const SB_URL = 'https://yoviojbfyvgpllxisjvy.supabase.co';
 const SB_KEY = 'sb_publishable_I26enb2Kz8iF4WFdH8vixA_8kek-kM9';
 const APP = 'unit-monitoring';
-const CODE_VER = '2026.12.06';   // ditampilkan di web: Pengaturan → Kode Apps Script
+const CODE_VER = '2026.12.06b';   // ditampilkan di web: Pengaturan → Kode Apps Script
 const OWNER_EMAIL = 'matthewyoga2014@gmail.com';
 // Spreadsheet sumber yang sudah tercatat di Monitoring Unit KMB.
 // Mendukung proyek Apps Script mandiri (Project tak berjudul) maupun yang terikat ke Sheets.
@@ -53,7 +53,7 @@ const SHEETS = {
   pengiriman: { name: 'Rencana Kirim', prefix: 'k', cols: { id: 'ID', project: 'Project', tipe: 'Item unit', rencanaAwal: 'Rencana awal', rencana: 'Rencana kini', eta: 'ETA', moda: 'Moda', asal: 'Asal', catatan: 'Keterangan', urut: 'Urutan', updatedAt: 'Diperbarui' } },
   units:      { name: 'Unit', prefix: 'u', cols: { id: 'ID', kode: 'No. lambung', sementara: 'Kode sementara', project: 'Project', item: 'Item rencana kirim', lokasi: 'Posisi', tglTiba: 'Tanggal tiba', hm: 'HM', status: 'Status', catatan: 'Catatan', updatedAt: 'Diperbarui', rencanaKirim: 'Rencana kirim', via: 'Via', tglKirim: 'Tanggal kirim', vendor: 'Vendor', merk: 'Merek', model: 'Model/Tipe', tahun: 'Tahun', serial: 'Serial/Chassis', kondisi: 'Kondisi', foto: 'Foto Unit (URL)', etd: 'ETD', eta: 'ETA', kategori: 'Kategori', kepemilikan: 'Kepemilikan', pic: 'PIC' } },
   mobilisasi: { name: 'Mobilisasi', prefix: 'm', cols: { id: 'ID', unitKode: 'No. lambung', project: 'Project', tanggal: 'Tanggal', jam: 'Jam', dari: 'Dari', ke: 'Ke', jarak: 'Jarak (km)', moda: 'Moda', escort: 'Pengawalan', pic: 'PIC', status: 'Status', catatan: 'Catatan' } },
-  dokumentasi:{ name: 'Dokumentasi', prefix: 'd', cols: { id: 'ID', waktu: 'Waktu upload', tahap: 'Tahap', project: 'Project', item: 'Item unit', unitKode: 'No. lambung', tanggal: 'Tanggal', lokasi: 'Lokasi', catatan: 'Keterangan', fileName: 'Nama file', fileUrl: 'Link file', fileId: 'File ID', mime: 'Jenis file', oleh: 'Oleh' } },
+  dokumentasi:{ name: 'Dokumentasi', prefix: 'd', cols: { id: 'ID', waktu: 'Waktu upload', tahap: 'Tahap', project: 'Project', item: 'Item unit', unitKode: 'No. lambung', tanggal: 'Tanggal', lokasi: 'Lokasi', catatan: 'Keterangan', fileName: 'Nama file', fileUrl: 'Link file', fileId: 'File ID', mime: 'Jenis file', oleh: 'Oleh', unitId: 'ID unit' } },
   revisi:     { name: 'Riwayat Perubahan', prefix: 'r', cols: { id: 'ID', waktu: 'Waktu', project: 'Project', tipe: 'Item unit', lama: 'Jumlah lama', baru: 'Jumlah baru', etaLama: 'ETA lama', etaBaru: 'ETA baru', alasan: 'Alasan', oleh: 'Oleh', jenis: 'Jenis' } }
 };
 const DATE_KEYS = { eta: 1, etd: 1, tglTiba: 1, tanggal: 1, etaLama: 1, etaBaru: 1, rencanaKirim: 1, tglKirim: 1 };
@@ -231,7 +231,7 @@ function buildState_() {
   const mobilisasi = M.map(function (m) { const u = unitByKode[m.unitKode]; return { id: m.id, unitKode: m.unitKode, unitId: u ? u.id : '', projectId: pid(m.project) || (u ? u.projectId : ''), tanggal: m.tanggal, jam: m.jam, dari: m.dari, ke: m.ke, jarak: m.jarak === '' ? 0 : m.jarak, moda: m.moda, escort: m.escort, pic: m.pic, status: m.status || 'Direncanakan', catatan: m.catatan }; });
   const revisi = R.map(function (r) { const p = pid(r.project); return { id: r.id, waktu: r.waktu, projectId: p, kirimId: kirimOf(p, r.tipe), tipe: r.tipe, lama: r.lama, baru: r.baru, etaLama: r.etaLama, etaBaru: r.etaBaru, alasan: r.alasan, oleh: r.oleh, jenis: r.jenis }; });
   // bukti lama tetap tersambung walau nama project diganti: pakai project milik unitnya
-  const dokumentasi = D.map(function (d) { const u = unitByKode[d.unitKode], p = pid(d.project) || (u ? u.projectId : ''); return { id: d.id, waktu: d.waktu, tahap: d.tahap, projectId: p, kirimId: kirimOf(p, d.item) || (u ? u.kirimId : ''), tipe: d.item, unitKode: d.unitKode, unitId: u ? u.id : '', tanggal: d.tanggal, lokasi: d.lokasi, catatan: d.catatan, fileName: d.fileName, fileUrl: d.fileUrl, fileId: d.fileId, mime: d.mime, oleh: d.oleh }; });
+  const dokumentasi = D.map(function (d) { const u = docUnit_(d, units, pid), p = pid(d.project) || (u ? u.projectId : ''); return { id: d.id, waktu: d.waktu, tahap: d.tahap, projectId: p, kirimId: kirimOf(p, d.item) || (u ? u.kirimId : ''), tipe: d.item, unitKode: u ? u.kode : d.unitKode, unitId: u ? u.id : '', tanggal: d.tanggal, lokasi: d.lokasi, catatan: d.catatan, fileName: d.fileName, fileUrl: d.fileUrl, fileId: d.fileId, mime: d.mime, oleh: d.oleh }; });
   return { rev: getRev_(), projects: projects, pengiriman: pengiriman, units: units, mobilisasi: mobilisasi, revisi: revisi, dokumentasi: dokumentasi };
 }
 
@@ -251,7 +251,7 @@ function toSheetRec_(col, rec, st) {
     }
     case 'dokumentasi': {
       const k = st.pengiriman.filter(function (x) { return x.id === rec.kirimId; })[0];
-      return { id: rec.id, waktu: rec.waktu, tahap: rec.tahap, project: projKode(rec.projectId), item: k ? k.tipe : (rec.tipe || ''), unitKode: rec.unitKode || '', tanggal: rec.tanggal, lokasi: rec.lokasi, catatan: rec.catatan, fileName: rec.fileName, fileUrl: rec.fileUrl, fileId: rec.fileId, mime: rec.mime, oleh: rec.oleh };
+      return { id: rec.id, waktu: rec.waktu, tahap: rec.tahap, project: projKode(rec.projectId), item: k ? k.tipe : (rec.tipe || ''), unitKode: rec.unitKode || '', tanggal: rec.tanggal, lokasi: rec.lokasi, catatan: rec.catatan, fileName: rec.fileName, fileUrl: rec.fileUrl, fileId: rec.fileId, mime: rec.mime, oleh: rec.oleh, unitId: rec.unitId || '' };
     }
     case 'revisi': return { id: rec.id, waktu: rec.waktu, project: projKode(rec.projectId), tipe: rec.tipe, lama: rec.lama, baru: rec.baru, etaLama: rec.etaLama, etaBaru: rec.etaBaru, alasan: rec.alasan, oleh: rec.oleh, jenis: rec.jenis };
   }
@@ -325,6 +325,7 @@ function applyOp_(op, email, st) {
     const cur = st[col].filter(function (r) { return r.id === op.id; })[0] || {};
     const merged = Object.assign({}, cur, op.data || {});
     if (col === 'projects' && merged.kode !== cur.kode) {
+      try { renameDocFolder_(cur.kode, merged.kode); } catch (err) {}
       ['pengiriman', 'units', 'mobilisasi', 'revisi', 'dokumentasi'].forEach(function (c) { if (c !== 'dokumentasi' || book_().getSheetByName(SHEETS.dokumentasi.name)) replaceInColumn_(c, 'project', cur.kode, merged.kode); });
     }
     if (col === 'pengiriman' && merged.tipe !== cur.tipe) {
@@ -341,7 +342,67 @@ function applyOp_(op, email, st) {
   }
 }
 
+/* ---------------- mencocokkan bukti ke unit ----------------
+   Urutan: ID unit → no. lambung persis → no. lambung tanpa spasi/strip ("TONLY-05" = "TONLY - 05")
+   → angka nomor lambung sama di project & item yang sama ("DT 375" → "SUM-375"; hanya bila tepat satu). */
+function normKode_(k) { return String(k == null ? '' : k).replace(/\.0+$/, '').replace(/[\s\-_.()（）]/g, '').toUpperCase(); }
+function numKode_(k) { const m = String(k == null ? '' : k).replace(/\.0+$/, '').match(/\d+/g); return m ? String(Number(m[m.length - 1])) : ''; }
+function docUnit_(d, units, pid) {
+  if (d.unitId) { const a = units.filter(function (u) { return u.id === d.unitId; })[0]; if (a) return a; }
+  if (!d.unitKode) return null;
+  const k = String(d.unitKode).replace(/\.0+$/, '');
+  let u = units.filter(function (x) { return x.kode === k; })[0]; if (u) return u;
+  const n = normKode_(k); u = units.filter(function (x) { return normKode_(x.kode) === n; }); if (u.length === 1) return u[0];
+  const num = numKode_(k); if (!num) return null;
+  const p = pid(d.project);
+  const c = units.filter(function (x) { return numKode_(x.kode) === num && String(x.tipe || '').toLowerCase() === String(d.item || '').toLowerCase() && (!p || x.projectId === p); });
+  return c.length === 1 ? c[0] : null;
+}
+
+/** Jalankan SEKALI dari editor (pilih fungsi ini → Jalankan) untuk merapikan data lama:
+ *  - tab Dokumentasi: No. lambung, Project, Item dan ID unit disamakan dengan unit sekarang;
+ *  - folder Drive per project yang masih memakai nama lama dirapikan ke nama project sekarang.
+ *  Hasilnya tampil di Log eksekusi. Aman dijalankan ulang. */
+function perbaikiDokumentasi() {
+  const lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    const st = buildState_(), raw = readRaw_('dokumentasi'), h = raw.h, cols = SHEETS.dokumentasi.cols;
+    const projKode = function (id) { const p = st.projects.filter(function (x) { return x.id === id; })[0]; return p ? p.kode : ''; };
+    const byId = {}; st.dokumentasi.forEach(function (d) { byId[d.id] = d; });
+    let fixed = 0, unmatched = [], oldProj = {};
+    raw.rows.forEach(function (r) {
+      const d = byId[r.id]; if (!d) return;
+      const u = st.units.filter(function (x) { return x.id === d.unitId; })[0];
+      const want = { unitKode: u ? u.kode : r.unitKode, project: projKode(d.projectId) || r.project, item: u ? (u.tipe || r.item) : r.item, unitId: u ? u.id : (r.unitId || '') };
+      if (r.project && want.project && r.project !== want.project) oldProj[r.project] = want.project;
+      let changed = false;
+      Object.keys(want).forEach(function (k) { const c = h.idx[cols[k]]; if (c === undefined) return; if (String(r[k] == null ? '' : r[k]) !== String(want[k] || '')) { raw.sh.getRange(r._row, c + 1).setValue(want[k] || ''); changed = true; } });
+      if (changed) fixed++;
+      if (r.unitKode && !u) unmatched.push(r.unitKode + ' (' + (r.fileName || r.id) + ')');
+    });
+    dirty_('dokumentasi');
+    const folders = [];
+    Object.keys(oldProj).forEach(function (from) { folders.push(from + ' → ' + oldProj[from] + ': ' + renameDocFolder_(from, oldProj[from])); });
+    bumpRev_();
+    const res = { diperbaiki: fixed, folder: folders, belumCocok: unmatched };
+    Logger.log(JSON.stringify(res, null, 1));
+    return res;
+  } finally { lock.releaseLock(); }
+}
+
 /* ---------------- folder dokumentasi di Drive ---------------- */
+// Ganti nama subfolder project lama; bila folder nama baru sudah ada, file dari folder lama dipindah ke sana.
+function renameDocFolder_(from, to) {
+  const clean = function (x) { return String(x).replace(/[\\/:*?"<>|]/g, '-'); };
+  const rid = PropertiesService.getScriptProperties().getProperty('docRoot'); if (!rid) return 'folder induk belum ada';
+  let root; try { root = DriveApp.getFolderById(rid); } catch (err) { return 'folder induk tidak bisa dibuka'; }
+  const a = root.getFoldersByName(clean(from)); if (!a.hasNext()) return 'tidak ada folder lama';
+  const oldF = a.next(), b = root.getFoldersByName(clean(to));
+  if (!b.hasNext()) { oldF.setName(clean(to)); return 'nama folder diganti'; }
+  const target = b.next(); let n = 0; const files = oldF.getFiles();
+  while (files.hasNext()) { files.next().moveTo(target); n++; }
+  return n + ' file dipindah ke folder ' + clean(to);
+}
 function docFolder_(projectKode) {
   const props = PropertiesService.getScriptProperties();
   let root = null;
