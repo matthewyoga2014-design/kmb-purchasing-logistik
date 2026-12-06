@@ -39,7 +39,8 @@
       const pv = privOk() ? (P().row(r.site.id, r.p.nama) || {}) : null;
       const hist = pv && Array.isArray(pv.kontrak) ? pv.kontrak : [];
       const ke = pv ? (+pv.kontrakKe || (hist.length ? (+hist[hist.length - 1].ke || hist.length) + 1 : 1)) : null;
-      return { ...r, akhir, d: akhir ? diff(akhir, NOW()) : null, pv, hist, ke, pen: pv && pv.penilaianKini, stop: pv && pv.kontrakSelesai };
+      const nPen = pv ? (+pv.penilaianAwal || 0) + hist.filter((x) => x.nilai || x.file).length : null;
+      return { ...r, akhir, d: akhir ? diff(akhir, NOW()) : null, pv, hist, ke, nPen, pen: pv && pv.penilaianKini, stop: pv && pv.kontrakSelesai };
     });
   }
   function months() {
@@ -47,6 +48,7 @@
     if (ui.kyr === 'next') return Array.from({ length: 12 }, (_, i) => { const [y, m] = addM(y0, m0, i); return { y, m, k: ymOf(y, m) }; });
     return Array.from({ length: 12 }, (_, i) => ({ y: +ui.kyr, m: i + 1, k: ymOf(+ui.kyr, i + 1) }));
   }
+  const masaKerja = (m) => { if (!isoD(m)) return ''; const a = new Date(m + 'T00:00:00Z'), b = new Date(NOW() + 'T00:00:00Z'); let mo = (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + (b.getUTCMonth() - a.getUTCMonth()); if (b.getUTCDate() < a.getUTCDate()) mo--; if (mo < 0) return ''; const y = Math.floor(mo / 12), r = mo % 12; return (y ? y + ' th ' : '') + r + ' bln'; };
   const mLabel = (k) => { const [y, m] = k.split('-').map(Number); return `${MN[m - 1]} ${y}`; };
 
   // ---------- filter jobsite (KMB: beberapa jobsite) untuk MP Aktif / MP Out / Kontrak ----------
@@ -136,10 +138,10 @@
     const st = privOk() ? P().state() : null;
     const multi = !!PROJ.sites;
     const sisa = (r) => r.akhir == null ? '<span class="small">–</span>' : r.stop ? '<span class="dd">Selesai</span>' : r.d <= 0 ? `<span class="dd crit">Lewat ${-r.d} hari</span>` : `<span class="dd ${r.d <= 30 ? 'warn' : 'good'}">${r.d} hari</span>`;
-    const penB = (r) => !r.pv ? '<span class="small">🔒</span>' : r.stop ? '<span class="kt-b no">Tidak diperpanjang</span>' : r.pen ? `<span class="kt-b ok" title="${h(r.pen.nilai || '')}">✓ Sudah dinilai${r.pen.nilai ? ' · ' + h(r.pen.nilai) : ''}</span>` : '<span class="kt-b wait">Belum dinilai</span>';
-    const tbl = sel.length ? `<div class="tw"><table class="t kt-t"><thead><tr><th>No</th><th>Nama</th><th>Jabatan</th>${multi ? '<th>Jobsite</th>' : ''}<th>Status Kontrak</th><th>Akhir Kontrak</th><th>Sisa</th><th>Kontrak ke</th><th>Penilaian</th><th>Aksi</th></tr></thead><tbody>
+    const penB = (r) => !r.pv ? '<span class="small">🔒</span>' : (r.stop ? '<span class="kt-b no">Tidak diperpanjang</span>' : r.pen ? `<span class="kt-b ok" title="${h(r.pen.nilai || '')}">✓ Sudah dinilai${r.pen.nilai ? ' · ' + h(r.pen.nilai) : ''}</span>` : '<span class="kt-b wait">Belum dinilai</span>') + `<div class="small kt-np">${r.nPen ? r.nPen + '× dinilai sebelumnya' : 'belum pernah dinilai'}</div>`;
+    const tbl = sel.length ? `<div class="tw"><table class="t kt-t"><thead><tr><th>No</th><th>Nama</th><th>Jabatan</th>${multi ? '<th>Jobsite</th>' : ''}<th>Tgl Masuk</th><th>Status Kontrak</th><th>Akhir Kontrak</th><th>Sisa</th><th>Kontrak ke</th><th>Penilaian</th><th>Aksi</th></tr></thead><tbody>
       ${sel.map((r, n) => `<tr><td>${n + 1}</td><td class="b">${h(r.p.nama)}</td><td>${h(r.p.jabatan || '')}</td>${multi ? `<td><span class="hs" style="${typeof siteTone === 'function' ? siteTone(r.site.id) : ''}">${h(r.site.name)}</span></td>` : ''}
-        <td>${h(r.p.kontrak || '–')}</td><td class="nw">${r.akhir ? fmt(r.akhir) : '–'}</td><td class="nw">${sisa(r)}</td>
+        <td class="nw">${r.p.masuk ? fmt(r.p.masuk) + `<div class="small">${masaKerja(r.p.masuk)}</div>` : '<span class="small">–</span>'}</td><td>${r.p.kontrak ? h(r.p.kontrak) : '<span class="kt-b wait" title="Isi Status Kontrak di MP Aktif">Belum diisi</span>'}</td><td class="nw">${r.akhir ? fmt(r.akhir) : '–'}</td><td class="nw">${sisa(r)}</td>
         <td>${r.pv ? `<b>ke-${r.ke}</b>${r.hist.length ? ` <span class="small">(${r.hist.length} riwayat)</span>` : ''}` : '<span class="small">🔒</span>'}</td><td>${penB(r)}</td>
         <td class="nw"><span class="acts"><button type="button" class="ab" data-kact="riwayat|${r.site.id}|${r.i}">${privOk() ? 'RIWAYAT' : 'DETAIL'}</button>${canAct() && r.akhir ? `<button type="button" class="ab kt-go" data-kact="proses|${r.site.id}|${r.i}">PROSES</button>` : ''}</span></td></tr>`).join('')}</tbody></table></div>`
       : '<div class="empty">Tidak ada karyawan di daftar ini.</div>';
@@ -190,19 +192,20 @@
     document.getElementById('dialog').innerHTML = `<button type="button" class="x" id="mClose" aria-label="Tutup">×</button>
       <div class="eyebrow">Riwayat kontrak</div><h2 id="mTitle" style="font-size:19px;margin-bottom:4px">${h(r.p.nama)}</h2>
       <p class="small" style="margin:0 0 10px">${h(r.p.jabatan || '')} · ${h(r.site.name || '')} · ${h(r.p.kontrak || '')} · masuk ${r.p.masuk ? fmt(r.p.masuk) : '–'}</p>
-      ${r.pv ? `<div class="kt-now"><div><span class="small">Kontrak saat ini</span><b>ke-${r.ke}</b></div><div><span class="small">Periode</span><b>${r.pv.kontrakMulai ? fmt(r.pv.kontrakMulai) : (r.p.masuk ? fmt(r.p.masuk) : '–')} – ${r.akhir ? fmt(r.akhir) : '–'}</b></div><div><span class="small">Penilaian</span><b>${r.pen ? '✓ ' + h(r.pen.nilai || 'Sudah') : 'Belum'}</b>${r.pen && r.pen.file ? fileLink(r.pen.file) : ''}</div></div>
+      ${r.pv ? `<div class="kt-now"><div><span class="small">Kontrak saat ini</span><b>ke-${r.ke}</b></div><div><span class="small">Periode</span><b>${r.pv.kontrakMulai ? fmt(r.pv.kontrakMulai) : (r.p.masuk ? fmt(r.p.masuk) : '–')} – ${r.akhir ? fmt(r.akhir) : '–'}</b></div><div><span class="small">Penilaian</span><b>${r.nPen || 0}× dinilai</b>${r.pen && r.pen.file ? fileLink(r.pen.file) : ''}</div></div>
       <div class="kt-h"><b>Riwayat (${hist.length})</b></div>
       ${hist.length ? `<div class="tw"><table class="t"><thead><tr><th>Kontrak</th><th>Periode</th><th>Hasil</th><th>Penilaian</th><th>File</th><th>Catatan</th></tr></thead><tbody>${hist.map((x) => `<tr><td>ke-${h(x.ke)}</td><td class="nw">${x.mulai ? fmt(x.mulai) : '–'} – ${x.akhir ? fmt(x.akhir) : '–'}</td><td><span class="kt-b ${x.hasil === 'Diperpanjang' ? 'ok' : 'no'}">${h(x.hasil)}</span></td><td>${h(x.nilai || '–')}</td><td>${fileLink(x.file)}</td><td class="small">${h(x.catatan || '')}<br><span class="small">${x.by ? h(x.by) : ''}</span></td></tr>`).join('')}</tbody></table></div>` : '<p class="small">Belum ada riwayat. Riwayat bertambah otomatis setiap kontrak diproses (diperpanjang / tidak).</p>'}
-      ${canAct() ? `<form id="ktKe" class="kt-ke"><label>Kontrak ke- saat ini <input type="number" min="1" max="50" id="ktKeN" value="${r.ke}"></label><button type="submit" class="btn btn-g btn-sm">Simpan</button><span class="small">Ubah bila karyawan ini sebelumnya sudah beberapa kali dikontrak.</span></form>` : ''}`
+      ${canAct() ? `<form id="ktKe" class="kt-ke"><div class="small" style="flex-basis:100%"><b>Penyesuaian data awal</b> · isi bila sebelum web ini karyawan sudah beberapa kali dikontrak / dinilai.</div><label>Kontrak ke- saat ini <input type="number" min="1" max="50" id="ktKeN" value="${r.ke}"></label><label>Sudah dinilai (sebelum web ini) <input type="number" min="0" max="50" id="ktPenN" value="${+(r.pv && r.pv.penilaianAwal) || 0}"> kali</label><button type="submit" class="btn btn-g btn-sm">Simpan</button></form>` : ''}`
       : '<p class="small">🔒 Riwayat kontrak & penilaian hanya terlihat oleh Pemilik & Editor yang login dengan email terdaftar.</p>'}
       <div class="factions"><span style="flex:1"></span><button type="button" class="btn btn-g" id="fCancel">Tutup</button>${canAct() && r.akhir ? `<button type="button" class="btn btn-p" data-kact="proses|${r.site.id}|${r.i}">Proses kontrak</button>` : ''}</div>`;
     document.getElementById('modal').hidden = false;
     const fk = document.getElementById('ktKe');
     if (fk) fk.onsubmit = async (e) => {
       e.preventDefault(); const n = Math.max(1, Math.min(50, Math.round(+document.getElementById('ktKeN').value || 1)));
-      try { await P().patch(r.site.id, r.p.nama, (d) => { d.kontrakKe = n; return d; }); } catch (err) { toast('Gagal menyimpan: ' + (err.message || 'periksa koneksi'), true); return; }
-      if (window.KTALog) KTALog.log(`Atur kontrak ke-${n} ${r.p.nama}`, []);
-      toast(`${r.p.nama}: kontrak ke-${n}.`); openRiwayat(findRow(r.site.id, r.i) || r); render();
+      const np = Math.max(0, Math.min(50, Math.round(+document.getElementById('ktPenN').value || 0)));
+      try { await P().patch(r.site.id, r.p.nama, (d) => { d.kontrakKe = n; d.penilaianAwal = np; return d; }); } catch (err) { toast('Gagal menyimpan: ' + (err.message || 'periksa koneksi'), true); return; }
+      if (window.KTALog) KTALog.log(`Atur data kontrak ${r.p.nama}`, [`Kontrak ke-${n}`, `Penilaian sebelumnya: ${np} kali`]);
+      toast(`${r.p.nama}: kontrak ke-${n}, ${np}× dinilai sebelumnya.`); openRiwayat(findRow(r.site.id, r.i) || r); render();
     };
   }
 
@@ -227,6 +230,7 @@
       sections: [
         { title: 'Penilaian kinerja kontrak ke-' + r.ke, fields: [
           { k: 'nilai', label: 'Hasil penilaian', type: 'select', options: NILAI },
+          { k: 'pen', label: 'File penilaian kinerja (PDF / JPG / PNG)', type: 'upload' },
           { k: 'catatan', label: 'Catatan', type: 'textarea', rows: 2, full: true },
         ] },
         { title: 'Keputusan', fields: [
@@ -235,6 +239,7 @@
           { k: 'keBaru', label: 'Menjadi kontrak ke-', type: 'number' },
         ] },
       ],
+      files: r.pen && r.pen.file ? { pen: { id: r.pen.file.id, name: r.pen.file.name } } : {},
       submit: 'Simpan',
       onSave: async (v) => {
         const er = document.getElementById('ferr');
@@ -242,10 +247,11 @@
         const perp = v.hasil === 'Diperpanjang';
         if (perp && !isoD(v.akhirBaru)) return fail('Isi Akhir kontrak baru.');
         if (perp && r.akhir && v.akhirBaru <= r.akhir) return fail('Akhir kontrak baru harus setelah ' + fmt(r.akhir) + '.');
-        const fi = document.getElementById('ktFile'), file = fi && fi.files && fi.files[0];
-        let meta = null;
-        try { meta = await uploadPen(r, file, r.ke); } catch (err) { return fail('Gagal upload file penilaian: ' + (err.message || 'periksa koneksi')); }
-        const penFile = meta || (r.pen && r.pen.file) || null;
+        if (FORM && FORM.uploading) return fail('Tunggu upload file selesai.');
+        const up = FORM && FORM.files && FORM.files.pen;
+        const isNew = up && up.id && !(r.pen && r.pen.file && r.pen.file.id === up.id);
+        const meta = isNew ? { id: up.id, name: `Penilaian Kinerja - Kontrak ke-${r.ke} - ${up.name || 'berkas'}`, kind: 'Penilaian Kinerja', mime: up.type || '', at: new Date().toISOString(), by: WEB.user.email } : null;
+        const penFile = meta || (up && up.id ? (r.pen && r.pen.file) : null) || null;
         const entry = { ke: r.ke, mulai: (r.pv && r.pv.kontrakMulai) || r.p.masuk || null, akhir: r.akhir, hasil: v.hasil, nilai: v.nilai || null, catatan: v.catatan || null, file: penFile, at: new Date().toISOString(), by: WEB.user.email };
         try {
           await P().patch(r.site.id, r.p.nama, (d) => {
@@ -268,7 +274,7 @@
         return true;
       },
     });
-    const ferr = document.getElementById('ferr');
+    const ferr = null;
     if (ferr) ferr.insertAdjacentHTML('beforebegin', `<div class="kt-up"><label class="b">File penilaian kinerja <span class="small">(PDF / foto, maks 20 MB)</span></label><input type="file" id="ktFile" accept=".pdf,image/*,.doc,.docx,.xls,.xlsx">${r.pen && r.pen.file ? `<div class="small">Sudah ada: ${h(r.pen.file.name)}</div>` : ''}<div class="small">File tersimpan di riwayat kontrak dan ikut tersalin ke Google Drive (Berkas Karyawan).</div></div>`);
     const sel = document.getElementById('f_hasil'), ab = document.getElementById('f_akhirBaru'), kb = document.getElementById('f_keBaru');
     const sync = () => { const on = sel.value === 'Diperpanjang'; [ab, kb].forEach((x) => { if (!x) return; x.disabled = !on; const w = x.closest('.fld, label, div'); if (w) w.style.opacity = on ? '' : '.45'; }); };
@@ -281,8 +287,8 @@
     if (typeof XLSX === 'undefined') { toast('Komponen Excel belum termuat, coba lagi.', true); return; }
     const R = rows().filter((r) => r.akhir), M = months(), wb = XLSX.utils.book_new();
     const multi = !!PROJ.sites;
-    const head = ['No', 'Nama', 'Jabatan'].concat(multi ? ['Jobsite'] : []).concat(['Status Kontrak', 'Tanggal Masuk', 'Akhir Kontrak', 'Sisa Hari']).concat(privOk() ? ['Kontrak ke', 'Penilaian', 'Riwayat'] : []);
-    const line = (r, n) => [n + 1, r.p.nama, r.p.jabatan || ''].concat(multi ? [r.site.name] : []).concat([r.p.kontrak || '', r.p.masuk ? fmt(r.p.masuk) : '', fmt(r.akhir), r.d]).concat(privOk() ? [r.ke, r.stop ? 'Tidak diperpanjang' : r.pen ? 'Sudah dinilai' + (r.pen.nilai ? ' (' + r.pen.nilai + ')' : '') : 'Belum', r.hist.map((x) => `ke-${x.ke} ${x.hasil}${x.nilai ? ' (' + x.nilai + ')' : ''}`).join('; ')] : []);
+    const head = ['No', 'Nama', 'Jabatan'].concat(multi ? ['Jobsite'] : []).concat(['Status Kontrak', 'Tanggal Masuk', 'Akhir Kontrak', 'Sisa Hari']).concat(privOk() ? ['Kontrak ke', 'Sudah dinilai (kali)', 'Penilaian', 'Riwayat'] : []);
+    const line = (r, n) => [n + 1, r.p.nama, r.p.jabatan || ''].concat(multi ? [r.site.name] : []).concat([r.p.kontrak || '', r.p.masuk ? fmt(r.p.masuk) : '', fmt(r.akhir), r.d]).concat(privOk() ? [r.ke, r.nPen || 0, r.stop ? 'Tidak diperpanjang' : r.pen ? 'Sudah dinilai' + (r.pen.nilai ? ' (' + r.pen.nilai + ')' : '') : 'Belum', r.hist.map((x) => `ke-${x.ke} ${x.hasil}${x.nilai ? ' (' + x.nilai + ')' : ''}`).join('; ')] : []);
     const rek = [['Rekap Habis Kontrak · ' + (PROJ.name || '') + ' · ' + (ui.kyr === 'next' ? '12 bulan ke depan' : ui.kyr)], [], ['Bulan', 'Jumlah', 'Nama']];
     M.forEach((o) => { const L = R.filter((r) => ym(r.akhir) === o.k); rek.push([mLabel(o.k), L.length, L.map((r) => r.p.nama).join(', ')]); });
     const lw = R.filter((r) => r.d <= 0 && !r.stop); rek.push([], ['Sudah lewat, belum diproses', lw.length, lw.map((r) => r.p.nama).join(', ')]);
@@ -344,6 +350,7 @@
   .kt-rem u{margin-left:auto;font-weight:700;color:#b45309}
   .kt-now{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;border:1px solid var(--line,#e8e8ea);border-radius:12px;padding:10px 12px;margin-bottom:12px}.kt-now span{display:block}.kt-now b{display:block;margin-top:2px}
   .kt-h{margin:6px 0}.kt-ke{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px solid var(--line,#eee)}.kt-ke input{width:70px;margin-left:6px;padding:5px 8px;border:1px solid var(--line,#ddd);border-radius:8px}
+  .kt-np{margin-top:3px}
   .kt-up{margin:4px 0 10px;padding:10px 12px;border:2px dashed #f3c4c4;border-radius:12px;background:#fefafa;display:flex;flex-direction:column;gap:6px}
   .kt-f{border:0;background:none;color:var(--accent,#c43c3c);cursor:pointer;font:inherit;font-size:12.5px;text-decoration:underline;padding:0;text-align:left}
   @media (max-width:900px){.kt-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.kt-sum{grid-template-columns:repeat(2,minmax(0,1fr))}}
