@@ -605,6 +605,8 @@ function donut(p,size=124){const r=50,C=2*Math.PI*r,v=Math.max(0,Math.min(100,p)
 
 /* ============ data accessors ============ */
 const units=()=>D.units.filter(u=>!u.archived);
+const prepUnits=()=>units().filter(u=>!u.jobsiteId||D.jobsites.some(j=>j.id===u.jobsiteId&&!j.archived));const ujs=u=>u.jobsiteId?jsName(u.jobsiteId):'belum ditugaskan';
+const autoProg=async u=>{try{const cur=unitOf(u.id);if(cur&&(!cur.remark||/^belum/i.test(cur.remark)))await upd('units',u.id,{remark:'Progress di Rekondisi'})}catch(_){}};
 const assigned=()=>units().filter(u=>u.jobsiteId&&D.jobsites.some(j=>j.id===u.jobsiteId&&!j.archived));
 const jsites=()=>D.jobsites.filter(j=>!j.archived).sort((a,b)=>(a.order??99)-(b.order??99)||String(a.name).localeCompare(b.name));
 const jsOf=id=>D.jobsites.find(x=>x.id===id);
@@ -1131,7 +1133,7 @@ async function ffSave(p,fn){const{o,u,c,vals}=p;const now=new Date().toISOString
  for(const proc of ['HO','Toko']){const items=o.items.filter(x=>x.proc===proc).map(({proc,...x})=>x);if(!items.length)continue;const mid=gid('MOL');
   await put('mols',mid,{unitId:u.id,jobsiteId:u.jobsiteId,molDate:date,shift,lapId:lid,stage:curStage,proc,appr:'Menunggu',items,material:items.map(i=>i.material).join(', '),molFiles:[],files:[],status:'Open',statusHist:[{at:now,by:S.uid||'',status:'Open'}],by:S.uid||'',at:now,updatedAt:now,src:'Form lapangan'});molIds.push(mid);log('Tambah MOL',mid,u.code+' · '+items.length+' material (form lapangan)')}
  await put('updates',lid,{molIds,lap:true,unitId:u.id,jobsiteId:u.jobsiteId,date,shift,before:p.before,after:p.after,changes:up.map(x=>({stage:x.stage,name:c.cur[x.stage].name,from:c.act[x.stage],to:x.pct})),notes:p.notes,mpNames:o.mpNames||[],manpower:o.mp,kendala:o.iss.map(x=>(x.cat?x.cat+': ':'')+x.desc).join('; '),photos:[],pengisi:o.by,verified:verify||!up.length,by:S.uid||'',at:now,src:'Form lapangan · '+fn});
- log('Laporan harian',u.id,u.code+' '+date+' S'+shift+' (form lapangan'+(o.by?' · '+o.by:'')+')')}
+ log('Laporan harian',u.id,u.code+' '+date+' S'+shift+' (form lapangan'+(o.by?' · '+o.by:'')+')');await autoProg(u)}
 
 function jsPrintForm(){const jid=curJs();const us=assigned().filter(u=>(!jid||u.jobsiteId===jid)&&D.tf[u.id]).sort((a,b)=>String(a.code).localeCompare(b.code));if(!us.length)return toast('Belum ada unit dengan timeframe','err');
  openModal('Print job sheet',`<form id="jpF"><p class="cm" style="margin:0 0 10px">Centang unit yang mau dicetak. Tiap unit dicetak di halaman tersendiri.</p>
@@ -1384,7 +1386,7 @@ function checklistForm(unitId,shift,date,editId){const ED=editId?D.laps.find(l=>
     const kd=newIss.map(x=>(x.cat?x.cat+': ':'')+x.desc).join('; ');const chg=ED?(()=>{const m={};(ED.changes||[]).forEach(x=>m[x.stage]=x);changes.forEach(x=>m[x.stage]={...x,from:m[x.stage]?.from??x.from});return Object.values(m).filter(x=>x.to!==x.from).sort((a,b)=>a.stage-b.stage)})():changes;
     if(ED){const{id:_,...cur}=ED;await put('updates',lid,{...cur,date,shift,after,changes:chg,molIds:[...(ED.molIds||[]),...molIds],notes:F.notes.value.trim(),jobs:getJobs(),extra:getExtra(),notes2:F.notes2.value.trim(),mpNames:mpSplit(F.mpn.value),manpower:mpSplit(F.mpn.value).length||+F.mp.value||0,kendala:[ED.kendala,kd].filter(Boolean).join('; '),photos,revs:[...(ED.revs||[]),{at:now,by:S.uid||'',prev:{date:ED.date,shift:ED.shift,notes:ED.notes||'',mpNames:ED.mpNames||[],manpower:+ED.manpower||0,photos:(ED.photos||[]).length,changes:(ED.changes||[]).length}}],revisedAt:now});log('Revisi laporan',u.code,fd(date)+' S'+shift)}
     else await put('updates',lid,{molIds,lap:true,unitId:u.id,jobsiteId:u.jobsiteId,date,shift,before,after,changes,notes:F.notes.value.trim(),jobs:getJobs(),extra:getExtra(),notes2:F.notes2.value.trim(),mpNames:mpSplit(F.mpn.value),manpower:mpSplit(F.mpn.value).length||+F.mp.value||0,kendala:newIss.map(x=>(x.cat?x.cat+': ':'')+x.desc).join('; '),photos,verified:verify||!up.length,by:S.uid||'',at:now,src:'Laporan harian'});
-    if(down.length)log('Koreksi checklist',u.id,down.map(x=>'tahap '+(x.i+1)).join(', '));if(!ED)log('Laporan harian',u.id,u.code+' '+date+' S'+shift)});
+    if(down.length)log('Koreksi checklist',u.id,down.map(x=>'tahap '+(x.i+1)).join(', '));if(!ED){log('Laporan harian',u.id,u.code+' '+date+' S'+shift);await autoProg(u)}});
    btn.disabled=false;if(ok){toast(ED?'Revisi laporan '+u.code+' tersimpan':verify||!up.length?'Laporan '+u.code+' tersimpan':'Laporan tersimpan, menunggu verifikasi pengawas');closeModal()}}},true)}
 const mpSplit=t=>String(t||'').split(/[\n,;]+/).map(x=>x.replace(/^\s*\d+[.)]\s*/,'').trim()).filter(Boolean);
 const mpTxt=x=>x.mpNames?.length?`${x.mpNames.length} orang — ${x.mpNames.join(', ')}`:x.manpower?x.manpower+' orang':'';
@@ -1442,10 +1444,10 @@ function vMasalah(){const jid=curJs();const all=issuesOf(i=>!jid||i.jobsiteId===
 function issueTable(list,showUnit){if(!list.length)return'<div class="empty">Belum ada permasalahan.</div>';list=[...list].sort((a,b)=>(b.date||'').localeCompare(a.date||''));
  return`<div class="scroll"><table class="stack"><thead><tr><th>ID</th>${showUnit?'<th>Unit</th>':''}<th>Ditemukan</th><th>Kategori</th><th>Deskripsi & dampak</th><th>Tindakan</th><th>Due</th><th>Status</th><th>Selesai</th><th>Foto</th><th></th></tr></thead><tbody>${list.map(i=>`<tr><td><b>${esc(i.no)}</b></td>${showUnit?`<td>${esc(uName(i.unitId))}</td>`:''}<td>${fd(i.date)}</td><td>${esc(i.category)}</td><td>${esc(i.desc)}${i.impact?`<br><small class="cm">Dampak: ${esc(i.impact)}</small>`:''}</td><td>${esc(i.action||'-')}</td><td class="${i.status!=='Closed'&&i.due&&i.due<today()?'c-late':''}">${fd(i.due)}</td><td>${issBadge(i.status)}</td><td>${fd(i.closeDate)}${i.verifiedBy?`<br><small class="cm">✔ ${esc(nameOf(i.verifiedBy))}</small>`:''}</td><td>${thumbs(i.photos)}</td><td style="white-space:nowrap">${can('issue')?`<button class="btn sm" data-a="issform" data-id="${esc(i.id)}" aria-label="Edit" title="Edit">${ic('edit',14)}</button> <button class="btn sm" data-a="issdel" data-id="${esc(i.id)}" aria-label="Hapus" title="Hapus permasalahan">${ic('x',14)}</button>`:''}</td></tr>`).join('')}</tbody></table></div>`}
 function issForm(id,unitId){
- const i=id?D.issues.find(x=>x.id===id):null;const us=assigned().sort((a,b)=>a.code.localeCompare(b.code));if(!us.length)return toast('Belum ada unit yang ditugaskan','err');const canClose=can('verify');
+ const i=id?D.issues.find(x=>x.id===id):null;const us=prepUnits().sort((a,b)=>a.code.localeCompare(b.code));if(!us.length)return toast('Belum ada unit','err');const canClose=can('verify');
  openModal(i?'Edit permasalahan '+i.no:'Tambah permasalahan',`<form id="isF"><div class="fg">
  <label class="f">ID<input value="${esc(i?.no||'(otomatis)')}" disabled></label>
- <label class="f">Unit<select name="unit" required>${us.map(u=>`<option value="${esc(u.id)}" ${(i?.unitId||unitId||S.unitId)===u.id?'selected':''}>${esc(u.code)} – ${esc(jsName(u.jobsiteId))}</option>`).join('')}</select></label>
+ <label class="f">Unit<select name="unit" required>${us.map(u=>`<option value="${esc(u.id)}" ${(i?.unitId||unitId||S.unitId)===u.id?'selected':''}>${esc(u.code)} – ${esc(ujs(u))}</option>`).join('')}</select></label>
  <label class="f">Tanggal ditemukan<input type="date" name="date" value="${esc(i?.date||today())}" required></label>
  <label class="f">Kategori<input name="category" list="catlist" value="${esc(i?.category||'')}" required placeholder="Ketik untuk mencari / tambah baru"><span class="h">Kategori baru otomatis tersimpan di master kategori</span></label>
  <label class="f full">Deskripsi<textarea name="desc" required>${esc(i?.desc||'')}</textarea></label>
@@ -1518,12 +1520,12 @@ function molPrint(id){const one=id?D.mols.find(x=>x.id===id):null;const base=one
    const rng=!one&&F.from.value?(F.from.value===F.to.value?F.from.value:F.from.value+'_sd_'+(F.to.value||today())):'';const jn=curJs()?jsName(curJs()):'';
    molPrintGo(ms,oo,one?'MOL_'+uName(one.unitId)+'_'+(one.molDate||today()):(oo.fmt==='rekap'?'Rekap_MOL_':'MOL_')+(jn?jn+'_':'')+(rng||today())+'_'+ms.length+'_MOL',[jn,!one&&F.from.value?(F.from.value===F.to.value?ffD(F.from.value):ffD(F.from.value)+' s/d '+ffD(F.to.value||today())):''].filter(Boolean).join(' · '))}})}
 function molForm(id,unitId,preset){
- const m=id?D.mols.find(x=>x.id===id):null;const us=assigned().sort((a,b)=>a.code.localeCompare(b.code));if(!us.length)return toast('Belum ada unit yang ditugaskan','err');
+ const m=id?D.mols.find(x=>x.id===id):null;const us=prepUnits().sort((a,b)=>a.code.localeCompare(b.code));if(!us.length)return toast('Belum ada unit','err');
  const d=(n,l)=>`<label class="f">${l}<input type="date" name="${n}" value="${esc(m?.[n]||'')}"></label>`;const fromDaily=!!m?.lapId;const s0=preset?.status||(m?molStatus(m):'Open');
  openModal(m?'MOL '+fd(m.molDate)+' – '+uName(m.unitId):'Tambah MOL',`<form id="mF" class="msum-host">
  <h4 style="margin:0 0 8px">Permintaan</h4><div class="fg">
  <label class="f">Tanggal MOL<input type="date" name="molDate" value="${esc(m?.molDate||today())}" required></label>
- <label class="f">Unit<select name="unit" required ${fromDaily?'disabled':''}>${us.map(u=>`<option value="${esc(u.id)}" ${(m?.unitId||unitId||S.unitId)===u.id?'selected':''}>${esc(u.code)} – ${esc(jsName(u.jobsiteId))}</option>`).join('')}</select></label>
+ <label class="f">Unit<select name="unit" required ${fromDaily?'disabled':''}>${us.map(u=>`<option value="${esc(u.id)}" ${(m?.unitId||unitId||S.unitId)===u.id?'selected':''}>${esc(u.code)} – ${esc(ujs(u))}</option>`).join('')}</select></label>
  <label class="f mhide">Tahapan terdampak<select name="stage"></select><span class="h">Berlaku untuk <b>semua item</b>. Tahap tiap material bisa diatur di kolom <b>Tahap</b> daftar material — bila berbeda-beda, otomatis tertulis <b>Berbeda per item</b>.</span></label>
  <div class="f mhide"><span>Pengadaan</span>${procSeg('proc',m?procOf(m):'HO')}</div>
  <div class="f full msum" style="margin-bottom:2px"></div>
