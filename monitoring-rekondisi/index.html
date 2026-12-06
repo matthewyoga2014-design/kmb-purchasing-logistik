@@ -679,7 +679,7 @@ function saveBar(){const n=Object.keys(S.mpend||{}).length;let b=document.getEle
  b.innerHTML=`<span class="sbd"></span><div><b>${n} MOL diubah, belum disimpan</b><small>${Object.entries(S.mpend).map(([id,c])=>esc(uName(D.mols.find(x=>x.id===id)?.unitId))+': '+esc(c.l.join(', '))).join(' · ')}</small></div><button type="button" class="btn" data-a="molundo">Batal</button><button type="button" class="btn pr" data-a="molsave">${ic('ok',16)} Simpan perubahan</button>`}
 addEventListener('beforeunload',e=>{if(Object.keys(S.mpend||{}).length){e.preventDefault();e.returnValue=''}});
 const molItems=m=>m.items?.length?m.items:(m.material?[{material:m.material,spec:m.spec||'',qty:m.qty,uom:m.uom||''}]:[]);
-const DONE_ST=['Close','Ditolak','Cancel'];const itemSt=(m,it)=>it.st||molStatus(m);
+const DONE_ST=['Close','Ditolak','Cancel'];const itemSt=(m,it)=>{const s=molStatus(m);return DONE_ST.includes(s)&&!DONE_ST.includes(it.st||'')?s:(it.st||s)};
 const deriveSt=items=>{const st=items.map(i=>i.st||'Open');if(!st.length)return'Open';if(st.every(x=>DONE_ST.includes(x)))return st.every(x=>x==='Ditolak')?'Ditolak':st.every(x=>x==='Cancel')?'Cancel':'Close';return st.some(x=>x!=='Open')?'Continue':'Open'};
 const itTgBadge=(m,x)=>m.stage==='P'&&x.stage!==''&&x.stage!=null?` <span class="badge b-op" style="font-size:10.5px;padding:1px 7px">Tahap ${+x.stage+1}</span>`:'';
 const itPrBadge=(m,x)=>procMix(m)?` <span class="ptag ${itemProc(m,x)==='Toko'?'p-toko':'p-ho'}" style="font-size:10.5px">${itemProc(m,x)==='Toko'?'Toko':'HO'}</span>`:'';
