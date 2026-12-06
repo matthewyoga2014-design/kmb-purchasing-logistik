@@ -7,7 +7,7 @@
   if (window.__dashSubs) return; window.__dashSubs = true;
   if (typeof pageDashboard !== 'function' || typeof render !== 'function' || typeof ui !== 'object') return;
 
-  const SUBS = [['ringkasan', 'Ringkasan'], ['grafik', 'Grafik Pemenuhan'], ['progress', 'Progress Rekrutmen'], ['vacant', 'Vacant per Jabatan']];   // Populasi Unit & Rincian MPP sudah punya menu sendiri
+  const SUBS = [['ringkasan', 'Ringkasan'], ['grafik', 'Grafik Pemenuhan'], ['vacant', 'Vacant per Jabatan']];   // Progress Rekrutmen digabung: grafik di Grafik Pemenuhan, tabel ringkasan di Vacant per Jabatan   // Populasi Unit & Rincian MPP sudah punya menu sendiri
   const has = (k) => SUBS.some((s) => s[0] === k);
   let saved = null; try { saved = localStorage.getItem('mp-dsub'); } catch (e) {}
   ui.dsub = has(saved) ? saved : 'ringkasan';
@@ -201,7 +201,7 @@
     <div class="rk-c rk-att"><div class="rk-h"><div><div class="eyebrow">Tindak lanjut</div><h2>Perlu perhatian</h2></div></div>${attHtml}</div>
     <button type="button" class="rk-c" data-dsub="grafik"><div class="rk-h"><div><div class="eyebrow">Pemenuhan</div><h2>Berapa yang sudah terisi?</h2></div><em>Grafik →</em></div>
       <div class="rk-don">${donutE}<div class="rk-leg"><div><i style="background:#16A34A"></i><span>Terisi</span><b>${D.actual}</b></div><div><i style="background:#FCA5A5"></i><span>Kosong</span><b>${vacE}</b></div>${hold ? `<div><i style="background:#CBD5E1"></i><span>Ditunda (HOLD)</span><b>${hold}</b></div>` : ''}<div class="rk-sum"><span>Kebutuhan</span><b>${planE}</b></div></div></div></button>
-    <button type="button" class="rk-c" data-dsub="progress"><div class="rk-h"><div><div class="eyebrow">Rekrutmen</div><h2>Pelamar sedang di tahap apa?</h2></div><em>Detail →</em></div>
+    <button type="button" class="rk-c" data-dsub="grafik"><div class="rk-h"><div><div class="eyebrow">Rekrutmen</div><h2>Pelamar sedang di tahap apa?</h2></div><em>Detail →</em></div>
       <div class="rk-bars">${bars}</div><small class="rk-note">Jumlah pelamar aktif di tiap tahap, untuk posisi yang sedang dicari.</small></button>
     <button type="button" class="rk-c" data-dsub="vacant"><div class="rk-h"><div><div class="eyebrow">Kekosongan</div><h2>Jabatan yang masih kosong</h2></div><em>Detail →</em></div>${vbars}<small class="rk-note">Angka = jumlah posisi kosong · pel. = pelamar aktif untuk jabatan itu.</small></button>
   </div>`;
@@ -220,7 +220,7 @@
     const bar = `<div class="dsub-bar" role="group" aria-label="Bagian dashboard">${SUBS.map(([id, l]) => `<button type="button" data-dsub="${id}" ${id === k ? 'aria-current="page"' : ''}>${l}</button>`).join('')}</div>`;
     let body = '';
     if (k === 'progress') body = g([card(/^Progress Kandidat/i), card(/^Pemenuhan MPP/i)], ['s8', 's4']) + out([r.querySelector('#sumCard')]);
-    else if (k === 'vacant') { const sg = [...r.querySelectorAll('.grid')].find((x) => x.querySelector('.stiles')); body = out([sg]) + g([card(/^Vacant per Jabatan/i), card(/^Resume Vacant/i)], ['s5', 's7']) + out([card(/^Rekapitulasi/i)]); }
+    else if (k === 'vacant') { const sg = [...r.querySelectorAll('.grid')].find((x) => x.querySelector('.stiles')); body = out([sg]) + g([card(/^Vacant per Jabatan/i), card(/^Resume Vacant/i)], ['s5', 's7']) + out([card(/^Rekapitulasi/i)]) + out([r.querySelector('#sumCard')]); }
     else if (k === 'unit') body = unitSimple(D);
     else if (k === 'mpp') body = out([card(/^Rincian Manpower/i)]);
     else if (k === 'grafik') body = window.MPGrafik ? window.MPGrafik.html(D) : '<div class="card"><div class="empty">Memuat grafik…</div></div>';
@@ -1016,7 +1016,7 @@
   // "Lihat detail" di Resume Vacant → buka Progress Rekrutmen (Summary) dengan filter jabatan
   document.addEventListener('click', (e) => {
     const d = e.target.closest && e.target.closest('[data-detail]');
-    if (d && ui.page === 'dashboard' && !e.target.closest('#modal') && ui.dsub !== 'progress' && !FULL) setSub('progress');
+    if (d && ui.page === 'dashboard' && !e.target.closest('#modal') && !FULL) { if (ui.dsub !== 'vacant') setSub('vacant'); setTimeout(() => { const c = document.getElementById('sumCard'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 120); }
   }, true);
 
   // ---------- Print: selalu dashboard lengkap ----------
