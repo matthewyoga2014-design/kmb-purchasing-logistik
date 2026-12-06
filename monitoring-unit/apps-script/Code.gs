@@ -28,7 +28,7 @@
 const SB_URL = 'https://yoviojbfyvgpllxisjvy.supabase.co';
 const SB_KEY = 'sb_publishable_I26enb2Kz8iF4WFdH8vixA_8kek-kM9';
 const APP = 'unit-monitoring';
-const CODE_VER = '2026.11.21';   // ditampilkan di web: Pengaturan → Kode Apps Script
+const CODE_VER = '2026.12.06';   // ditampilkan di web: Pengaturan → Kode Apps Script
 const OWNER_EMAIL = 'matthewyoga2014@gmail.com';
 // Spreadsheet sumber yang sudah tercatat di Monitoring Unit KMB.
 // Mendukung proyek Apps Script mandiri (Project tak berjudul) maupun yang terikat ke Sheets.
@@ -230,7 +230,8 @@ function buildState_() {
   units.forEach(function (u) { unitByKode[u.kode] = u; });
   const mobilisasi = M.map(function (m) { const u = unitByKode[m.unitKode]; return { id: m.id, unitKode: m.unitKode, unitId: u ? u.id : '', projectId: pid(m.project) || (u ? u.projectId : ''), tanggal: m.tanggal, jam: m.jam, dari: m.dari, ke: m.ke, jarak: m.jarak === '' ? 0 : m.jarak, moda: m.moda, escort: m.escort, pic: m.pic, status: m.status || 'Direncanakan', catatan: m.catatan }; });
   const revisi = R.map(function (r) { const p = pid(r.project); return { id: r.id, waktu: r.waktu, projectId: p, kirimId: kirimOf(p, r.tipe), tipe: r.tipe, lama: r.lama, baru: r.baru, etaLama: r.etaLama, etaBaru: r.etaBaru, alasan: r.alasan, oleh: r.oleh, jenis: r.jenis }; });
-  const dokumentasi = D.map(function (d) { const p = pid(d.project), u = unitByKode[d.unitKode]; return { id: d.id, waktu: d.waktu, tahap: d.tahap, projectId: p, kirimId: kirimOf(p, d.item), tipe: d.item, unitKode: d.unitKode, unitId: u ? u.id : '', tanggal: d.tanggal, lokasi: d.lokasi, catatan: d.catatan, fileName: d.fileName, fileUrl: d.fileUrl, fileId: d.fileId, mime: d.mime, oleh: d.oleh }; });
+  // bukti lama tetap tersambung walau nama project diganti: pakai project milik unitnya
+  const dokumentasi = D.map(function (d) { const u = unitByKode[d.unitKode], p = pid(d.project) || (u ? u.projectId : ''); return { id: d.id, waktu: d.waktu, tahap: d.tahap, projectId: p, kirimId: kirimOf(p, d.item) || (u ? u.kirimId : ''), tipe: d.item, unitKode: d.unitKode, unitId: u ? u.id : '', tanggal: d.tanggal, lokasi: d.lokasi, catatan: d.catatan, fileName: d.fileName, fileUrl: d.fileUrl, fileId: d.fileId, mime: d.mime, oleh: d.oleh }; });
   return { rev: getRev_(), projects: projects, pengiriman: pengiriman, units: units, mobilisasi: mobilisasi, revisi: revisi, dokumentasi: dokumentasi };
 }
 
@@ -324,14 +325,16 @@ function applyOp_(op, email, st) {
     const cur = st[col].filter(function (r) { return r.id === op.id; })[0] || {};
     const merged = Object.assign({}, cur, op.data || {});
     if (col === 'projects' && merged.kode !== cur.kode) {
-      ['pengiriman', 'units', 'mobilisasi', 'revisi'].forEach(function (c) { replaceInColumn_(c, 'project', cur.kode, merged.kode); });
+      ['pengiriman', 'units', 'mobilisasi', 'revisi', 'dokumentasi'].forEach(function (c) { if (c !== 'dokumentasi' || book_().getSheetByName(SHEETS.dokumentasi.name)) replaceInColumn_(c, 'project', cur.kode, merged.kode); });
     }
     if (col === 'pengiriman' && merged.tipe !== cur.tipe) {
       const pk = row.project;
       replaceInColumn_('units', 'item', cur.tipe, merged.tipe, function (r) { return r.project === pk; });
+      if (book_().getSheetByName(SHEETS.dokumentasi.name)) replaceInColumn_('dokumentasi', 'item', cur.tipe, merged.tipe, function (r) { return r.project === pk; });
     }
     if (col === 'units' && merged.kode !== cur.kode) {
       replaceInColumn_('mobilisasi', 'unitKode', cur.kode, merged.kode);
+      if (book_().getSheetByName(SHEETS.dokumentasi.name)) replaceInColumn_('dokumentasi', 'unitKode', cur.kode, merged.kode);   // foto ikut pindah ke nomor lambung baru
     }
     writeRow_(col, row._row, toSheetRec_(col, merged, st));
     const i = st[col].indexOf(cur); if (i >= 0) st[col][i] = merged; else st[col].push(merged);

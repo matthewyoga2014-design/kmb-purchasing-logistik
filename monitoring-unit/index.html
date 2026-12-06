@@ -2208,6 +2208,13 @@ function ensureCols(st){ ["projects","pengiriman","units","mobilisasi","revisi",
 function applyState(st){ STATE=ensureCols(st||EMPTY()); lastJson=JSON.stringify(STATE);
   try{ localStorage.setItem("mu_state_v1",JSON.stringify({state:STATE,src:SRC,api:SHEET_API,url:SHEET_URL,at:Date.now()})); }catch(e){}
   S.projects=STATE.projects; S.kirim=STATE.pengiriman; S.units=STATE.units; S.mobs=STATE.mobilisasi; S.dok=STATE.dokumentasi;
+  /* Foto/bukti lama tetap tersambung walau nama project / nama item diganti:
+     bukti yang project-nya tidak dikenali lagi (mis. project "MBJ" sudah diganti nama) dicocokkan lewat unit (no. lambung)
+     atau lewat nama item di project yang sama. */
+  (S.dok||[]).forEach(d=>{ if(d.projectId&&d.kirimId) return;
+    const u=d.unitKode?S.units.find(x=>x.kode===d.unitKode):null;
+    if(!d.projectId&&u) d.projectId=u.projectId;
+    if(!d.kirimId){ const k=(u&&u.kirimId&&S.kirim.find(x=>x.id===u.kirimId))||S.kirim.find(x=>x.projectId===d.projectId&&String(x.tipe||"").trim().toLowerCase()===String(d.tipe||"").trim().toLowerCase()); if(k){ d.kirimId=k.id; if(!d.projectId) d.projectId=k.projectId; } } });
   S.revisi=STATE.revisi.slice().sort((a,b)=>String(b.waktu).localeCompare(String(a.waktu)));
   S.ready=true; render(); }
 async function fetchSb(){
@@ -2255,7 +2262,7 @@ function applyOpsLocal(st,ops){ ops.forEach(o=>{ if(!st[o.col]) st[o.col]=[];
    - Gagal karena server sibuk / koneksi putus / batas waktu → dicoba ulang otomatis (maks. 4x).
    - Sebelum mencoba ulang, data server dicek: "tambah" yang ternyata sudah masuk tidak dikirim dua kali. */
 const MU_Q=[]; let MU_QRUN=false;
-const MU_CODE_VER="2026.11.21", MU_SRV={ver:"",at:0,ok:0,fail:0,lastErr:""};
+const MU_CODE_VER="2026.12.06", MU_SRV={ver:"",at:0,ok:0,fail:0,lastErr:""};
 const muSleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function muPostOps(ops){
   const {data}=await sb.auth.getSession(); const token=data&&data.session&&data.session.access_token;
