@@ -1,0 +1,243 @@
+/* Dashboard › Grafik Pemenuhan: Plan vs Actual (harian / bulanan / tahunan), masuk vs keluar, hasil pelamar,
+ * tahap gugur + alasan, dan posisi yang belum terpenuhi beserta alasannya.
+ * Sumber: foto data harian (kta_state_snapshots, RPC mp_fill_series → hanya angka), data MPP & MP Aktif/Out saat ini.
+ * Bulan/tahun sebelum ada foto harian disusun dari Tanggal Masuk & MP Out (ditandai "perkiraan").
+ * Pakai: <script src="../mp-grafik.js"></script> SETELAH manpower-dash.js & mp-kontrak.js. */
+(function () {
+  'use strict';
+  if (typeof DATA === 'undefined' || typeof render !== 'function') return;
+  const MN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  const E = (s) => (typeof esc === 'function' ? esc(String(s == null ? '' : s)) : String(s == null ? '' : s));
+  const TD = () => (typeof TODAY !== 'undefined' ? TODAY : new Date().toISOString().slice(0, 10));
+  const isoD = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v);
+  const dd = (a, b) => Math.round((Date.parse(a.slice(0, 10) + 'T00:00:00Z') - Date.parse(b.slice(0, 10) + 'T00:00:00Z')) / 864e5);
+  const vac = (p) => !String(p.nama || '').trim() || /^vacant$/i.test(String(p.nama).trim());
+  const ST = (typeof STAGES !== 'undefined' && STAGES.length) ? STAGES : ['Sourcing Pelamar', 'Psikologi Test', 'Interview User', 'Offering Letter', 'MCU', 'FU MCU', 'On Site', 'Induksi'];
+  if (!ui.gmode) ui.gmode = 'harian';
+
+  // ---------- data sesuai filter (KMB: jobsite, KTA-TRA: Hauling / Mining) ----------
+  const MULTI = !!PROJ.sites;
+  const hasArea = () => !MULTI && (DATA.positions || []).some((p) => p.area);
+  function states() {
+    if (MULTI) return PROJ.sites.map((s) => ({ id: s.id, name: s.name, D: s.id === WEB_ID ? DATA : (typeof SITE_DATA !== 'undefined' ? SITE_DATA[s.id] : null) }))
+      .filter((x) => x.D && (!ui.jsf || ui.jsf === 'all' || ui.jsf === x.id));
+    return [{ id: WEB_ID, name: '', D: DATA }];
+  }
+  const areaOk = (a) => !hasArea() || !ui.afl || ui.afl === 'all' || String(a || '') === ui.afl;
+  function cur() {
+    const S = states(), pos = [], akt = [], out = [];
+    S.forEach((s) => {
+      (s.D.positions || []).forEach((p) => { if (areaOk(p.area)) pos.push({ p, site: s }); });
+      (s.D.aktif || []).forEach((a) => { if (areaOk(a.area)) akt.push({ a, site: s }); });
+      (s.D.keluar || []).forEach((a) => { if (areaOk(a.area)) out.push({ a, site: s }); });
+    });
+    return { S, pos, akt, out };
+  }
+
+  // ---------- foto data harian ----------
+  const SER = { key: '', rows: null, at: 0, busy: false };
+  function stateIds() { return MULTI ? PROJ.sites.map((s) => s.id) : [WEB_ID]; }
+  function loadSeries(force) {
+    const k = stateIds().join(',');
+    if (SER.busy || (!force && SER.key === k && SER.rows && Date.now() - SER.at < 600e3)) return;
+    if (typeof WEB === 'undefined' || !WEB.sb) { setTimeout(() => loadSeries(force), 800); return; }
+    SER.busy = true;
+    WEB.sb.rpc('mp_fill_series', { p_states: stateIds() }).then((r) => {
+      SER.busy = false;
+      if (r && !r.error && Array.isArray(r.data)) { SER.key = k; SER.rows = r.data; SER.at = Date.now(); if (ui.page === 'dashboard' && ui.dsub === 'grafik') render(); }
+    }, () => { SER.busy = false; });
+  }
+  function daily() {
+    const ids = new Set(states().map((s) => s.id)), m = new Map();
+    (SER.rows || []).forEach((r) => {
+      if (!ids.has(r.state_id) || !areaOk(r.area)) return;
+      const o = m.get(r.day) || { d: r.day, plan: 0, act: 0 }; o.plan += r.plan; o.act += r.actual; m.set(r.day, o);
+    });
+    const C = cur(), t = TD();
+    m.set(t, { d: t, plan: C.pos.length, act: C.pos.filter((x) => !vac(x.p)).length });   // hari ini = data terkini
+    return [...m.values()].sort((a, b) => a.d.localeCompare(b.d));
+  }
+  // nilai di akhir periode: foto data bila ada, selain itu perkiraan dari Tanggal Masuk / MP Out
+  function periodSeries(mode) {
+    const C = cur(), D = daily(), t = TD();
+    const people = C.akt.map((x) => ({ m: x.a.masuk, k: null })).concat(C.out.map((x) => ({ m: x.a.masuk, k: x.a.keluar })));
+    const firstM = people.map((x) => x.m).filter(isoD).sort()[0] || t;
+    const plan0 = C.pos.length;
+    const ends = [];
+    if (mode === 'tahunan') {
+      for (let y = Math.max(+firstM.slice(0, 4), +t.slice(0, 4) - 4); y <= +t.slice(0, 4); y++) ends.push({ lbl: String(y), end: y === +t.slice(0, 4) ? t : `${y}-12-31`, key: String(y) });
+    } else {
+      let [y, mo] = t.split('-').map(Number); const L = [];
+      for (let i = 0; i < 12; i++) { const e = new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10); L.unshift({ lbl: `${MN[mo - 1]} ${String(y).slice(2)}`, end: e > t ? t : e, key: `${y}-${String(mo).padStart(2, '0')}` }); mo--; if (!mo) { mo = 12; y--; } }
+      const fm = firstM.slice(0, 7); L.filter((o) => o.key >= fm || D.some((d) => d.d.slice(0, 7) === o.key)).forEach((o) => ends.push(o));
+      if (!ends.length) ends.push(L[L.length - 1]);
+    }
+    return ends.map((o) => {
+      const snap = D.filter((d) => d.d <= o.end && d.d.slice(0, o.key.length) === o.key).pop();
+      if (snap) return { lbl: o.lbl, plan: snap.plan, act: snap.act, est: false };
+      const act = people.filter((x) => isoD(x.m) && x.m <= o.end && !(isoD(x.k) && x.k <= o.end)).length;
+      return { lbl: o.lbl, plan: plan0, act: Math.min(act, plan0 || act), est: true };
+    });
+  }
+
+  // ---------- pelamar ----------
+  const FAIL = { 'Tidak Lolos': 'tl', 'No Response': 'nr', 'Mundur': 'md', 'Menolak OL': 'ol' };
+  const FL = { tl: 'Tidak Lolos', nr: 'No Response', md: 'Mundur', ol: 'Menolak OL' }, FC = { tl: '#EF4444', nr: '#94A3B8', md: '#F59E0B', ol: '#8B5CF6' };
+  const GROUPS = [['Sourcing / Screening CV', [0]], ['Psikologi Test', [1]], ['Interview User', [2]], ['Offering Letter', [3]], ['MCU / FU MCU', [4, 5]], ['On Site / Induksi', [6, 7]]];
+  const stIdx = (c) => { const s = Math.max(0, Math.min(8, Number(c.stage) || 0)); return Math.max(0, s - 1); };
+  const cands = (pos) => pos.flatMap((x) => (x.p.cands || []).filter((c) => c && c.name).map((c) => ({ c, x })));
+  function noteKey(s) { return String(s || '').replace(/\s+/g, ' ').trim().replace(/^[-–:\s]+/, '').slice(0, 60); }
+  function funnel(list) {
+    return GROUPS.map(([lbl, idx]) => {
+      const L = list.filter(({ c }) => FAIL[c.status] && idx.includes(stIdx(c)));
+      const n = { tl: 0, nr: 0, md: 0, ol: 0 }; L.forEach(({ c }) => n[FAIL[c.status]]++);
+      const notes = new Map(); L.forEach(({ c }) => { const k = noteKey(c.note); if (k) notes.set(k.toLowerCase(), [(notes.get(k.toLowerCase()) || [0])[0] + 1, k]); });
+      const top = [...notes.values()].sort((a, b) => b[0] - a[0]).slice(0, 2).map(([k, t]) => t + (k > 1 ? ` (${k})` : ''));
+      return { lbl, n, tot: L.length, top };
+    });
+  }
+
+  // ---------- SVG ----------
+  const tx = (x, y, s, o = {}) => `<text x="${x}" y="${y}" font-size="${o.fs || 11}" fill="${o.c || '#8E8E93'}" text-anchor="${o.an || 'middle'}" font-weight="${o.fw || 500}">${E(s)}</text>`;
+  function lineChart(pts) {
+    if (!pts.length) return '<div class="empty">Belum ada data.</div>';
+    const W = 640, H = 260, L = 46, R = 620, T = 16, B = 220;
+    const all = pts.flatMap((p) => [p.plan, p.act]); let lo = Math.min(...all), hi = Math.max(...all);
+    lo = Math.max(0, Math.floor((lo - 2) / 5) * 5); hi = Math.ceil((hi + 1) / 5) * 5; if (hi === lo) hi = lo + 5;
+    const X = (i) => pts.length === 1 ? (L + R) / 2 : L + i * (R - L) / (pts.length - 1), Y = (v) => B - (v - lo) / (hi - lo) * (B - T);
+    let g = ''; const step = Math.max(1, Math.round((hi - lo) / 5));
+    for (let v = lo; v <= hi; v += step) g += `<line x1="${L}" x2="${R}" y1="${Y(v)}" y2="${Y(v)}" stroke="#F1F1F3"/>${tx(L - 10, Y(v) + 4, v, { an: 'end' })}`;
+    let a = `M${X(0)} ${Y(pts[0].plan)}`; pts.forEach((p, i) => { a += ` L${X(i)} ${Y(p.plan)}`; }); for (let i = pts.length - 1; i >= 0; i--) a += ` L${X(i)} ${Y(pts[i].act)}`;
+    const pl = (k, c, w, d) => `<polyline points="${pts.map((p, i) => X(i) + ',' + Y(p[k])).join(' ')}" fill="none" stroke="${c}" stroke-width="${w}" ${d ? `stroke-dasharray="${d}"` : ''} stroke-linejoin="round"/>`;
+    const every = Math.max(1, Math.ceil(pts.length / 10));
+    const dots = pts.map((p, i) => `<circle cx="${X(i)}" cy="${Y(p.act)}" r="${i === pts.length - 1 ? 5 : 3}" fill="${p.est ? '#FCA5A5' : i === pts.length - 1 ? '#DC3737' : '#fff'}" stroke="#DC3737" stroke-width="2"><title>${E(p.lbl)} · Actual ${p.act} / Plan ${p.plan} · ${p.plan ? Math.round(p.act / p.plan * 100) : 0}%${p.est ? ' (perkiraan)' : ''}</title></circle>`).join('');
+    const lab = pts.map((p, i) => (i % every === 0 || i === pts.length - 1) ? tx(X(i), B + 18, p.lbl) : '').join('');
+    const last = pts[pts.length - 1], lx = Math.max(L + 80, X(pts.length - 1) - 86), ly = Math.min(B - 50, Y(last.act) + 10);
+    const tip = `<rect x="${lx - 76}" y="${ly}" width="152" height="40" rx="8" fill="#29292C"/>${tx(lx, ly + 16, last.lbl, { c: '#fff', fw: 700 })}${tx(lx, ly + 31, `Actual ${last.act} / Plan ${last.plan} · ${last.plan ? Math.round(last.act / last.plan * 100) : 0}%`, { c: '#E5E5E5', fs: 10.5 })}`;
+    return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Plan vs Actual">${g}<path d="${a}Z" fill="#FCEBEB"/>${pl('plan', '#94A3B8', 2, '5 4')}${pl('act', '#DC3737', 2.6)}${dots}${lab}${tip}</svg>`;
+  }
+  function pctBars(pts) {
+    if (!pts.length) return '<div class="empty">Belum ada data.</div>';
+    const W = 460, H = 260, L = 44, R = 450, T = 16, B = 220, bw = (R - L) / pts.length;
+    let g = ''; for (let v = 0; v <= 100; v += 25) { const y = B - v / 100 * (B - T); g += `<line x1="${L}" x2="${R}" y1="${y}" y2="${y}" stroke="#F1F1F3"/>${tx(L - 8, y + 4, v + '%', { an: 'end' })}`; }
+    const every = Math.max(1, Math.ceil(pts.length / 12));
+    return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Persen pemenuhan">${g}${pts.map((p, i) => {
+      const v = p.plan ? Math.round(p.act / p.plan * 100) : 0, h = v / 100 * (B - T), x = L + i * bw + bw * 0.18, w = bw * 0.64;
+      return `<rect x="${x}" y="${B - h}" width="${w}" height="${Math.max(h, 1)}" rx="5" fill="${p.est ? '#FCA5A5' : '#DC3737'}"><title>${E(p.lbl)}: ${p.act}/${p.plan} = ${v}%${p.est ? ' (perkiraan)' : ''}</title></rect>${pts.length <= 14 ? tx(x + w / 2, B - h - 6, v + '%', { c: '#29292C', fw: 700, fs: 10.5 }) : ''}${i % every === 0 ? tx(x + w / 2, B + 18, p.lbl) : ''}`;
+    }).join('')}</svg>`;
+  }
+  function ioBars(C, mode) {
+    const t = TD(), keys = [];
+    if (mode === 'tahunan') { for (let y = +t.slice(0, 4) - 4; y <= +t.slice(0, 4); y++) keys.push([String(y), String(y)]); }
+    else { let [y, m] = t.split('-').map(Number); for (let i = 0; i < 12; i++) { keys.unshift([`${y}-${String(m).padStart(2, '0')}`, MN[m - 1] + ' ' + String(y).slice(2)]); m--; if (!m) { m = 12; y--; } } }
+    const len = keys[0][0].length;
+    const IN = keys.map(([k]) => C.akt.concat(C.out).filter((x) => isoD(x.a.masuk) && x.a.masuk.slice(0, len) === k).length);
+    const OUT = keys.map(([k]) => C.out.filter((x) => isoD(x.a.keluar) && x.a.keluar.slice(0, len) === k).length);
+    let s0 = 0; while (s0 < keys.length - 3 && !IN[s0] && !OUT[s0]) s0++;
+    const K = keys.slice(s0), I2 = IN.slice(s0), O2 = OUT.slice(s0);
+    const W = 640, H = 230, L = 34, R = 626, T = 16, B = 196, mx = Math.max(4, ...I2, ...O2), bw = (R - L) / K.length;
+    let g = ''; const st = Math.max(1, Math.ceil(mx / 5)); for (let v = 0; v <= mx; v += st) { const y = B - v / mx * (B - T); g += `<line x1="${L}" x2="${R}" y1="${y}" y2="${y}" stroke="#F1F1F3"/>${tx(L - 8, y + 4, v, { an: 'end' })}`; }
+    const bars = K.map(([, lbl], i) => { const x = L + i * bw + bw * 0.16, w = bw * 0.32;
+      return [[I2[i], '#16A34A', 0, 'Masuk'], [O2[i], '#F87171', w + 3, 'Keluar']].map(([v, c, o, n]) => { const h = v / mx * (B - T); return `<rect x="${x + o}" y="${B - h}" width="${w}" height="${Math.max(h, 1)}" rx="4" fill="${c}"><title>${E(lbl)} · ${n}: ${v}</title></rect>${v ? tx(x + o + w / 2, B - h - 5, v, { c: '#29292C', fw: 700, fs: 10.5 }) : ''}`; }).join('') + tx(x + w + 1, B + 18, lbl);
+    }).join('');
+    const noOut = C.out.filter((x) => !isoD(x.a.keluar)).length;
+    return { svg: `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Masuk vs keluar">${g}${bars}</svg>`, noOut, inThis: IN[IN.length - 1], outThis: OUT[OUT.length - 1] };
+  }
+  function donut(list) {
+    const D = [['Diterima', (c) => c.status === 'Diterima', '#16A34A'], ['Masih proses', (c) => !c.status || c.status === 'Aktif', '#3B82F6'], ['Tidak Lolos', (c) => c.status === 'Tidak Lolos', '#EF4444'], ['No Response', (c) => c.status === 'No Response', '#94A3B8'], ['Mundur', (c) => c.status === 'Mundur', '#F59E0B'], ['Menolak OL', (c) => c.status === 'Menolak OL', '#8B5CF6'], ['Hold', (c) => c.status === 'Hold', '#CBD5E1']]
+      .map(([n, f, c]) => [n, list.filter(({ c: x }) => f(x)).length, c]);
+    const tot = list.length; if (!tot) return { svg: '<div class="empty">Belum ada pelamar.</div>', tot };
+    const cx = 110, cy = 112, r = 80, w = 26; let a = -Math.PI / 2, paths = '';
+    D.forEach(([n, v, c]) => { if (!v) return; let b = a + v / tot * 2 * Math.PI; if (v === tot) b -= 0.0001; const p = (t, rr) => [cx + rr * Math.cos(t), cy + rr * Math.sin(t)]; const [x1, y1] = p(a, r), [x2, y2] = p(b, r), [x3, y3] = p(b, r - w), [x4, y4] = p(a, r - w); const lg = b - a > Math.PI ? 1 : 0; paths += `<path d="M${x1} ${y1} A${r} ${r} 0 ${lg} 1 ${x2} ${y2} L${x3} ${y3} A${r - w} ${r - w} 0 ${lg} 0 ${x4} ${y4}Z" fill="${c}"><title>${n}: ${v}</title></path>`; a = b; });
+    const leg = D.map(([n, v, c], i) => { const y = 34 + i * 26; return `<rect x="228" y="${y - 10}" width="11" height="11" rx="3" fill="${c}"/>${tx(246, y, n, { an: 'start', c: '#56565A', fs: 12 })}${tx(440, y, `${v} (${Math.round(v / tot * 100)}%)`, { an: 'end', c: '#29292C', fw: 700, fs: 12 })}`; }).join('');
+    return { svg: `<svg viewBox="0 0 460 230" width="100%" role="img" aria-label="Hasil pelamar">${paths}${tx(cx, cy - 2, Math.round(D[0][1] / tot * 100) + '%', { c: '#29292C', fw: 800, fs: 24 })}${tx(cx, cy + 16, 'diterima')}${leg}</svg>`, tot };
+  }
+
+  // ---------- halaman ----------
+  function html() {
+    loadSeries();
+    const C = cur(), mode = ui.gmode, t = TD();
+    const plan = C.pos.length, act = C.pos.filter((x) => !vac(x.p)).length, vacN = plan - act, pct = plan ? Math.round(act / plan * 100) : 0;
+    const D = daily(), first = D.length > 1 ? D[0] : null, firstPct = first && first.plan ? Math.round(first.act / first.plan * 100) : null;
+    const pts = mode === 'harian' ? D.slice(-60).map((d) => ({ lbl: +d.d.slice(8) + ' ' + MN[+d.d.slice(5, 7) - 1], plan: d.plan, act: d.act, est: false })) : periodSeries(mode);
+    const bars = mode === 'harian' ? periodSeries('bulanan') : pts;
+    const io = ioBars(C, mode);
+    const list = cands(C.pos), fun = funnel(list), dn = donut(list), mxF = Math.max(1, ...fun.map((f) => f.tot));
+    // rata-rata lama pemenuhan: tanggal pengajuan PTK -> On Site pelamar yang diterima
+    const durs = list.filter(({ c, x }) => c.status === 'Diterima' && Array.isArray(c.dates) && isoD(c.dates[6]) && isoD(x.p.aju) && c.dates[6] >= x.p.aju).map(({ c, x }) => dd(c.dates[6], x.p.aju));
+    const avg = durs.length ? Math.round(durs.reduce((a, b) => a + b, 0) / durs.length) : null;
+    const brk = MULTI ? C.S.map((s) => `${E(s.name)} ${C.pos.filter((x) => x.site.id === s.id && vac(x.p)).length}`).join(' · ') : hasArea() ? ['Hauling', 'Mining'].filter((a) => areaOk(a)).map((a) => `${a} ${C.pos.filter((x) => x.p.area === a && vac(x.p)).length}`).join(' · ') : '';
+    // posisi belum terpenuhi: vacant, atau Open/Continue (mis. pengganti)
+    const openRows = C.pos.filter((x) => vac(x.p) || /^(open|continue)$/i.test(String(x.p.status || '').trim()))
+      .map((x) => {
+        const cs = (x.p.cands || []).filter((c) => c && c.name), n = { tl: 0, nr: 0, md: 0, ol: 0 }; cs.forEach((c) => { if (FAIL[c.status]) n[FAIL[c.status]]++; });
+        const occ = vac(x.p) ? '' : String(x.p.nama).toLowerCase().trim();
+        const best = cs.filter((c) => (!c.status || c.status === 'Aktif' || c.status === 'Diterima') && String(c.name).toLowerCase().trim() !== occ).sort((a, b) => (Number(b.stage) || 0) - (Number(a.stage) || 0));
+        const days = isoD(x.p.aju) ? dd(t, x.p.aju) : null;
+        const tl = cs.filter((c) => c.status === 'Tidak Lolos').map((c) => ST[stIdx(c)]), tlTop = [...new Set(tl)].slice(0, 2).join('/');
+        const why = [n.tl ? `${n.tl} Tidak lolos${tlTop ? ' (' + tlTop.toLowerCase() + ')' : ''}` : '', n.nr ? `${n.nr} No Response` : '', n.md ? `${n.md} Mundur` : '', n.ol ? `${n.ol} Menolak OL` : ''].filter(Boolean).join(' · ') || (cs.length ? 'Masih proses' : 'Belum ada pelamar');
+        return { x, days, nc: cs.length, why, best: best.length ? `${best.length} pelamar · tahap ${ST[stIdx(best[0])]}` : '— belum ada kandidat aktif', hold: /hold/i.test(x.p.status || '') };
+      }).sort((a, b) => (b.days == null ? -1 : b.days) - (a.days == null ? -1 : a.days));
+    const jsBadge = (x) => MULTI ? `<span class="hs" style="${typeof siteTone === 'function' ? siteTone(x.site.id) : ''}">${E(x.site.name)}</span>` : x.p.area ? `<span class="abadge ${x.p.area === 'Mining' ? 'am' : 'ah'}">${E(x.p.area)}</span>` : '';
+    const anyEst = pts.some((p) => p.est) || bars.some((p) => p.est);
+    const bar = window.KTKontrak ? (MULTI ? KTKontrak.jsfBar('aktif') : KTKontrak.areaBar('aktif')) : '';
+    const topF = fun.slice().sort((a, b) => b.tot - a.tot).filter((f) => f.tot).slice(0, 2);
+    const nrTot = fun.reduce((s, f) => s + f.n.nr, 0);
+    return `<div class="gp-top"><div class="seg">${[['harian', 'Harian'], ['bulanan', 'Bulanan'], ['tahunan', 'Tahunan']].map(([k, l]) => `<button type="button" data-gmode="${k}" class="${mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>${bar}<span style="flex:1"></span>${(typeof IS_OWNER !== 'undefined' && IS_OWNER) || (typeof DL !== 'undefined' && DL) ? '<button type="button" class="btn btn-g" id="gpXlsx">Download Excel</button>' : ''}</div>
+    <div class="gp-kpis">
+      <div class="gp-k"><span>Pemenuhan hari ini</span><b>${pct}%</b>${firstPct != null ? `<small class="${pct >= firstPct ? 'up' : 'dn'}">${pct >= firstPct ? '▲' : '▼'} dari ${firstPct}% (${+first.d.slice(8)} ${MN[+first.d.slice(5, 7) - 1]})</small>` : ''}</div>
+      <div class="gp-k"><span>Actual / Plan</span><b>${act} / ${plan}</b>${first ? `<small class="${act >= first.act ? 'up' : 'dn'}">${act >= first.act ? '▲ +' : '▼ '}${act - first.act} orang sejak ${+first.d.slice(8)} ${MN[+first.d.slice(5, 7) - 1]}</small>` : ''}</div>
+      <div class="gp-k"><span>Vacant</span><b style="color:#DC2626">${vacN}</b><small>${brk}</small></div>
+      <div class="gp-k"><span>Masuk ${mode === 'tahunan' ? 'tahun' : 'bulan'} ini</span><b>${io.inThis || 0}</b><small>Keluar ${io.outThis || 0}</small></div>
+      <div class="gp-k"><span>Rata-rata lama pemenuhan</span><b>${avg != null ? avg + ' hari' : '–'}</b><small>${durs.length ? `pengajuan PTK s/d On Site · ${durs.length} orang` : 'butuh tanggal pengajuan & On Site'}</small></div>
+    </div>
+    <div class="gp-g2">
+      <div class="card"><div class="gp-h"><div><h2>Plan vs Actual · ${mode}</h2><p>${mode === 'harian' ? (D.length ? `${+D[0].d.slice(8)} ${MN[+D[0].d.slice(5, 7) - 1]} – hari ini · dari foto data harian` : 'hari ini') : mode === 'bulanan' ? 'akhir tiap bulan' : 'akhir tiap tahun'}${SER.rows ? '' : ' · memuat…'}</p></div><div class="gp-lg"><span><i style="background:#94A3B8"></i>Plan</span><span><i style="background:#DC3737"></i>Actual</span><span><i style="background:#FCEBEB;border:1px solid #F5B5B5"></i>Vacant</span></div></div>${lineChart(pts)}</div>
+      <div class="card"><div class="gp-h"><div><h2>% Pemenuhan ${mode === 'tahunan' ? 'per tahun' : 'per bulan'}</h2><p>${mode === 'tahunan' ? 'akhir tahun' : 'akhir bulan'}</p></div>${anyEst ? '<span class="gp-tag" title="Disusun dari Tanggal Masuk & MP Out; Plan memakai jumlah posisi saat ini">warna muda = perkiraan</span>' : ''}</div>${pctBars(bars)}</div>
+    </div>
+    <div class="gp-g2">
+      <div class="card"><div class="gp-h"><div><h2>Karyawan masuk vs keluar · ${mode === 'tahunan' ? 'per tahun' : 'per bulan'}</h2><p>Masuk = Tanggal Masuk · Keluar = MP Out${io.noOut ? ` · ${io.noOut} MP Out belum ada tanggal keluar` : ''}</p></div><div class="gp-lg"><span><i style="background:#16A34A"></i>Masuk</span><span><i style="background:#F87171"></i>Keluar</span></div></div>${io.svg}</div>
+      <div class="card"><div class="gp-h"><div><h2>Hasil semua pelamar</h2><p>${dn.tot} pelamar</p></div></div>${dn.svg}</div>
+    </div>
+    <div class="card"><div class="gp-h"><div><h2>Kenapa belum terpenuhi? · pelamar gugur di tahap mana</h2><p>Jumlah pelamar yang berhenti di tiap tahap rekrutmen, beserta catatan yang paling sering</p></div><div class="gp-lg">${Object.keys(FL).map((k) => `<span><i style="background:${FC[k]}"></i>${FL[k]}</span>`).join('')}</div></div>
+      ${fun.map((f) => `<div class="gp-fr"><b>${f.lbl}</b><div class="gp-bar" style="width:${f.tot ? Math.max(6, f.tot / mxF * 100) : 0}%">${Object.keys(FL).filter((k) => f.n[k]).map((k) => `<i style="width:${f.n[k] / f.tot * 100}%;background:${FC[k]}"></i>`).join('')}${f.tot ? `<span>${f.tot}</span>` : ''}</div><div class="gp-ch">${f.tot ? Object.keys(FL).filter((k) => f.n[k]).map((k) => `<em class="gp-c ${k}">${f.n[k]} ${FL[k]}</em>`).join('') : '<span class="small">tidak ada</span>'}${f.top.length ? `<div class="small">${f.top.map(E).join(' · ')}</div>` : ''}</div></div>`).join('')}
+      ${topF.length ? `<p class="small" style="margin:10px 0 0">💡 Paling banyak gugur di ${topF.map((f) => `<b>${f.lbl} (${f.tot})</b>`).join(' dan ')}.${nrTot ? ` ${nrTot} pelamar tidak merespons.` : ''}</p>` : ''}</div>
+    <div class="card"><div class="gp-h"><div><h2>Posisi belum terpenuhi · alasan</h2><p>${openRows.length} posisi · urut dari yang paling lama terbuka (sejak tanggal pengajuan PTK)</p></div></div>
+      ${openRows.length ? `<div class="tw"><table class="t"><thead><tr><th>No</th>${MULTI || hasArea() ? '<th>Jobsite</th>' : ''}<th>Jabatan</th><th>Terbuka</th><th>Pelamar</th><th>Gugur karena</th><th>Kandidat terbaik saat ini</th></tr></thead><tbody>
+      ${openRows.map((r) => `<tr><td>${E(r.x.p.no)}</td>${MULTI || hasArea() ? `<td>${jsBadge(r.x)}</td>` : ''}<td><b>${E(r.x.p.jabatan || '')}</b>${vac(r.x.p) ? '' : `<div class="small">pengganti ${E(r.x.p.nama)}</div>`}${r.hold ? ' <span class="gp-tag">HOLD</span>' : ''}</td><td class="nw">${r.days == null ? '<span class="small">belum ada tgl pengajuan</span>' : `<span class="dd ${r.days > 60 ? 'crit' : r.days > 30 ? 'warn' : 'good'}">${r.days} hari</span>`}</td><td>${r.nc}</td><td class="small">${E(r.why)}</td><td class="small"><b>${E(r.best)}</b></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Semua posisi sudah terpenuhi 🎉</div>'}</div>`;
+  }
+
+  async function excel() {
+    if (typeof loadXLSX === 'function') { try { await loadXLSX(); } catch (e) {} }
+    if (typeof XLSX === 'undefined') { toast('Komponen Excel belum termuat, coba lagi.', true); return; }
+    const C = cur(), wb = XLSX.utils.book_new(), add = (n, rows, w) => { const ws = XLSX.utils.aoa_to_sheet(rows); if (w) ws['!cols'] = w.map((x) => ({ wch: x })); XLSX.utils.book_append_sheet(wb, ws, n); };
+    add('Harian', [['Tanggal', 'Plan', 'Actual', 'Vacant', '% Pemenuhan']].concat(daily().map((d) => [d.d, d.plan, d.act, d.plan - d.act, d.plan ? Math.round(d.act / d.plan * 100) : 0])), [12, 8, 8, 8, 14]);
+    add('Bulanan', [['Bulan', 'Plan', 'Actual', '% Pemenuhan', 'Keterangan']].concat(periodSeries('bulanan').map((p) => [p.lbl, p.plan, p.act, p.plan ? Math.round(p.act / p.plan * 100) : 0, p.est ? 'perkiraan' : 'foto data'])), [10, 8, 8, 14, 12]);
+    add('Gugur per Tahap', [['Tahap', 'Tidak Lolos', 'No Response', 'Mundur', 'Menolak OL', 'Total', 'Catatan terbanyak']].concat(funnel(cands(C.pos)).map((f) => [f.lbl, f.n.tl, f.n.nr, f.n.md, f.n.ol, f.tot, f.top.join('; ')])), [24, 11, 12, 9, 11, 8, 60]);
+    const t = TD();
+    add('Posisi Belum Terpenuhi', [['No', 'Jobsite', 'Jabatan', 'Status', 'Tgl Pengajuan', 'Terbuka (hari)', 'Jumlah pelamar']].concat(C.pos.filter((x) => vac(x.p) || /^(open|continue)$/i.test(String(x.p.status || ''))).map((x) => [x.p.no, MULTI ? x.site.name : (x.p.area || ''), x.p.jabatan || '', x.p.status || '', x.p.aju || '', isoD(x.p.aju) ? dd(t, x.p.aju) : '', (x.p.cands || []).length])), [6, 18, 26, 10, 14, 14, 14]);
+    XLSX.writeFile(wb, `Grafik_Pemenuhan_${String(PROJ.title || PROJ.name || 'Manpower').replace(/^Monitoring Manpower\s*/i, '').replace(/[^\w-]+/g, '_')}_${t}.xlsx`);
+  }
+
+  document.addEventListener('click', (e) => {
+    const m = e.target.closest && e.target.closest('[data-gmode]');
+    if (m) { e.preventDefault(); ui.gmode = m.dataset.gmode; render(); return; }
+    if (e.target.closest && e.target.closest('#gpXlsx')) excel();
+  });
+
+  window.MPGrafik = { html };
+  const st = document.createElement('style');
+  st.textContent = `.gp-top{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 14px}.gp-top .kt-jsbar{margin:0}
+.gp-top .seg{display:inline-flex;background:var(--card,#fff);border:1px solid var(--line,#ECECED);border-radius:11px;padding:3px}.gp-top .seg button{all:unset;cursor:pointer;padding:6px 13px;border-radius:8px;font-weight:600;font-size:13px;color:var(--ink-2,#56565A)}.gp-top .seg button.on{background:var(--primary-soft,#FCEBEB);color:var(--primary-ink,#C52424);font-weight:800}
+.gp-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:14px}.gp-k{background:var(--card,#fff);border:1px solid var(--line,#ECECED);border-radius:16px;padding:14px 16px}.gp-k span{display:block;color:var(--muted,#8E8E93);font-size:12px}.gp-k b{display:block;font-size:26px;margin:2px 0}.gp-k small{font-weight:700;font-size:11.5px;color:var(--ink-2,#56565A)}.gp-k small.up{color:#15803D}.gp-k small.dn{color:#DC2626}
+.gp-g2{display:grid;grid-template-columns:1.35fr 1fr;gap:14px}.gp-g2>.card{margin-bottom:14px}
+.gp-h{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:8px}.gp-h h2{margin:0;font-size:16px}.gp-h p{margin:3px 0 0;color:var(--muted,#8E8E93);font-size:12px}
+.gp-lg{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--ink-2,#56565A)}.gp-lg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.gp-tag{font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:999px;background:#FEF3C7;color:#B45309;white-space:nowrap}
+.gp-fr{display:grid;grid-template-columns:170px 1fr 260px;gap:12px;align-items:center;padding:8px 0;border-bottom:1px dashed var(--line,#ECECED)}
+.gp-bar{height:22px;border-radius:7px;position:relative;overflow:hidden;display:flex;min-width:0}.gp-bar i{display:block;height:100%}.gp-bar span{position:absolute;left:8px;top:3px;font-weight:800;font-size:11.5px;color:#fff}
+.gp-ch{display:flex;gap:5px;flex-wrap:wrap}.gp-c{font-style:normal;font-size:11px;font-weight:700;padding:2px 7px;border-radius:999px}.gp-c.tl{background:#FEE2E2;color:#B91C1C}.gp-c.nr{background:#F1F5F9;color:#475569}.gp-c.md{background:#FEF3C7;color:#B45309}.gp-c.ol{background:#EDE9FE;color:#5B21B6}.gp-ch .small{flex-basis:100%}
+svg text{font-family:inherit}
+@media (max-width:1000px){.gp-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.gp-g2{grid-template-columns:1fr}.gp-fr{grid-template-columns:1fr}}`;
+  document.head.appendChild(st);
+})();

@@ -98,6 +98,7 @@
       return hasArea() ? out.replace('<div class="card"><div class="toolbar">', '<div class="card">' + areaBar(ui.kt === 'out' ? 'out' : 'aktif') + '<div class="toolbar">') : out;
     };
   }
+  window.KTKontrak = { jsfBar, areaBar };
   function areaHide() {
     if (MULTI || ui.page !== 'karyawan' || ui.afl === 'all' || !hasArea()) return;
     const t = document.querySelector('#view table.mpp'); if (!t || !t.tBodies[0]) return;

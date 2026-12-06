@@ -7,7 +7,7 @@
   if (window.__dashSubs) return; window.__dashSubs = true;
   if (typeof pageDashboard !== 'function' || typeof render !== 'function' || typeof ui !== 'object') return;
 
-  const SUBS = [['ringkasan', 'Ringkasan'], ['progress', 'Progress Rekrutmen'], ['vacant', 'Vacant per Jabatan'], ['unit', 'Populasi Unit'], ['mpp', 'Rincian MPP']];
+  const SUBS = [['ringkasan', 'Ringkasan'], ['grafik', 'Grafik Pemenuhan'], ['progress', 'Progress Rekrutmen'], ['vacant', 'Vacant per Jabatan'], ['unit', 'Populasi Unit'], ['mpp', 'Rincian MPP']];
   const has = (k) => SUBS.some((s) => s[0] === k);
   let saved = null; try { saved = localStorage.getItem('mp-dsub'); } catch (e) {}
   ui.dsub = has(saved) ? saved : 'ringkasan';
@@ -203,6 +203,7 @@
     else if (k === 'vacant') { const sg = [...r.querySelectorAll('.grid')].find((x) => x.querySelector('.stiles')); body = out([sg]) + g([card(/^Vacant per Jabatan/i), card(/^Resume Vacant/i)], ['s5', 's7']) + out([card(/^Rekapitulasi/i)]); }
     else if (k === 'unit') body = unitSimple(D);
     else if (k === 'mpp') body = out([card(/^Rincian Manpower/i)]);
+    else if (k === 'grafik') body = window.MPGrafik ? window.MPGrafik.html(D) : '<div class="card"><div class="empty">Memuat grafik…</div></div>';
     return (head ? head.outerHTML : '') + bar + (body || '<div class="card"><div class="empty">Bagian ini belum ada data.</div></div>');
   }
 
