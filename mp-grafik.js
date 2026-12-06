@@ -1,7 +1,7 @@
 /* Dashboard › Grafik Pemenuhan: Plan vs Actual (harian / bulanan / tahunan), masuk vs keluar, hasil pelamar,
  * tahap gugur + alasan, dan posisi yang belum terpenuhi beserta alasannya.
  * Sumber: foto data harian (kta_state_snapshots, RPC mp_fill_series → hanya angka), data MPP & MP Aktif/Out saat ini.
- * Bulan/tahun sebelum ada foto harian disusun dari Tanggal Masuk & MP Out (ditandai "perkiraan").
+ * Hanya data asli: periode tanpa foto data tidak ditampilkan (tidak ada perkiraan).
  * Pakai: <script src="../mp-grafik.js"></script> SETELAH manpower-dash.js & mp-kontrak.js. */
 (function () {
   'use strict';
@@ -75,7 +75,7 @@
     m.set(t, { d: t, plan: C.pos.length - hN, act: C.pos.filter((x) => !vac(x.p)).length, hold: hN });   // hari ini = data terkini
     return [...m.values()].filter((d) => inR(d.d)).sort((a, b) => a.d.localeCompare(b.d));
   }
-  // nilai di akhir periode: foto data bila ada, selain itu perkiraan dari Tanggal Masuk / MP Out
+  // nilai di akhir periode = foto data terakhir dalam periode itu
   function periodSeries(mode) {
     const C = cur(), D = daily(), t = TD();
     const people = C.akt.map((x) => ({ m: x.a.masuk, k: null })).concat(C.out.map((x) => ({ m: x.a.masuk, k: x.a.keluar })));
@@ -90,12 +90,11 @@
       const fm = firstM.slice(0, 7); L.filter((o) => o.key >= fm || D.some((d) => d.d.slice(0, 7) === o.key)).forEach((o) => ends.push(o));
       if (!ends.length) ends.push(L[L.length - 1]);
     }
+    // hanya periode yang punya foto data asli (tanpa perkiraan)
     return ends.filter((o) => o.end >= RF() && (o.key.length === 4 ? o.key + '-01-01' : o.key + '-01') <= RT()).map((o) => (o.end > RT() ? { ...o, end: RT() } : o)).map((o) => {
       const snap = D.filter((d) => d.d <= o.end && d.d.slice(0, o.key.length) === o.key).pop();
-      if (snap) return { lbl: o.lbl, plan: snap.plan, act: snap.act, est: false };
-      const act = people.filter((x) => isoD(x.m) && x.m <= o.end && !(isoD(x.k) && x.k <= o.end)).length;
-      return { lbl: o.lbl, plan: plan0, act: Math.min(act, plan0 || act), est: true };
-    });
+      return snap ? { lbl: o.lbl, plan: snap.plan, act: snap.act, est: false } : null;
+    }).filter(Boolean);
   }
 
   // ---------- pelamar ----------
@@ -220,7 +219,7 @@
     </div>
     <div class="gp-g2">
       <div class="card"><div class="gp-h"><div><h2>Plan vs Actual · ${mode}</h2><p>${mode === 'harian' ? (D.length ? `${+D[0].d.slice(8)} ${MN[+D[0].d.slice(5, 7) - 1]} – hari ini · dari foto data harian` : 'hari ini') : mode === 'bulanan' ? 'akhir tiap bulan' : 'akhir tiap tahun'}${SER.rows ? '' : ' · memuat…'}</p></div><div class="gp-lg"><span><i style="background:#94A3B8"></i>Plan (tanpa HOLD)</span><span><i style="background:#DC3737"></i>Actual</span><span><i style="background:#FCEBEB;border:1px solid #F5B5B5"></i>Vacant</span></div></div>${lineChart(pts)}</div>
-      <div class="card"><div class="gp-h"><div><h2>% Pemenuhan ${mode === 'tahunan' ? 'per tahun' : 'per bulan'}</h2><p>${mode === 'tahunan' ? 'akhir tahun' : 'akhir bulan'}</p></div>${anyEst ? '<span class="gp-tag" title="Disusun dari Tanggal Masuk & MP Out; Plan memakai jumlah posisi saat ini">warna muda = perkiraan</span>' : ''}</div>${pctBars(bars)}</div>
+      <div class="card"><div class="gp-h"><div><h2>% Pemenuhan ${mode === 'tahunan' ? 'per tahun' : 'per bulan'}</h2><p>${mode === 'tahunan' ? 'akhir tahun' : 'akhir bulan'}</p></div><span class="small">sejak ${D.length ? fmtD(D[0].d) : 'foto data pertama'} · data asli</span></div>${pctBars(bars)}</div>
     </div>
     <div class="gp-g2">
       <div class="card"><div class="gp-h"><div><h2>Karyawan masuk vs keluar · ${mode === 'tahunan' ? 'per tahun' : 'per bulan'}</h2><p>Masuk = Tanggal Masuk · Keluar = MP Out${io.noOut ? ` · ${io.noOut} MP Out belum ada tanggal keluar` : ''}</p></div><div class="gp-lg"><span><i style="background:#16A34A"></i>Masuk</span><span><i style="background:#F87171"></i>Keluar</span></div></div>${io.svg}</div>
@@ -239,7 +238,7 @@
     if (typeof XLSX === 'undefined') { toast('Komponen Excel belum termuat, coba lagi.', true); return; }
     const C = cur(), wb = XLSX.utils.book_new(), add = (n, rows, w) => { const ws = XLSX.utils.aoa_to_sheet(rows); if (w) ws['!cols'] = w.map((x) => ({ wch: x })); XLSX.utils.book_append_sheet(wb, ws, n); };
     add('Harian', [['Tanggal', 'Plan (tanpa HOLD)', 'Actual', 'Vacant', 'HOLD', '% Pemenuhan']].concat(daily().map((d) => [d.d, d.plan, d.act, Math.max(0, d.plan - d.act), d.hold || 0, d.plan ? Math.round(d.act / d.plan * 100) : 0])), [12, 16, 8, 8, 8, 14]);
-    add('Bulanan', [['Bulan', 'Plan', 'Actual', '% Pemenuhan', 'Keterangan']].concat(periodSeries('bulanan').map((p) => [p.lbl, p.plan, p.act, p.plan ? Math.round(p.act / p.plan * 100) : 0, p.est ? 'perkiraan' : 'foto data'])), [10, 8, 8, 14, 12]);
+    add('Bulanan', [['Bulan', 'Plan (tanpa HOLD)', 'Actual', '% Pemenuhan']].concat(periodSeries('bulanan').map((p) => [p.lbl, p.plan, p.act, p.plan ? Math.round(p.act / p.plan * 100) : 0])), [10, 8, 8, 14, 12]);
     add('Gugur per Tahap', [['Tahap', 'Tidak Lolos', 'No Response', 'Mundur', 'Menolak OL', 'Total', 'Catatan terbanyak']].concat(funnel(cands(C.pos)).map((f) => [f.lbl, f.n.tl, f.n.nr, f.n.md, f.n.ol, f.tot, f.top.join('; ')])), [24, 11, 12, 9, 11, 8, 60]);
     const t = TD();
     add('Posisi Belum Terpenuhi', [['No', 'Jobsite', 'Jabatan', 'Status', 'Tgl Pengajuan', 'Terbuka (hari)', 'Jumlah pelamar']].concat(C.pos.filter((x) => vac(x.p) || /^(open|continue)$/i.test(String(x.p.status || ''))).map((x) => [x.p.no, MULTI ? x.site.name : (x.p.area || ''), x.p.jabatan || '', x.p.status || '', x.p.aju || '', isoD(x.p.aju) ? dd(t, x.p.aju) : '', (x.p.cands || []).length])), [6, 18, 26, 10, 14, 14, 14]);
