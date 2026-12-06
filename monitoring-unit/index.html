@@ -666,7 +666,7 @@ svg.i.up{transform:rotate(180deg)}
 .sync{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;color:var(--muted);background:var(--tile);border-radius:999px;padding:4px 10px;white-space:nowrap}
 .sync::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--ok)}
 .sync.busy::before{background:var(--accent);animation:pulse 1s ease-in-out infinite}
-.sync.err::before{background:var(--bad)}
+.sync.err::before{background:var(--bad)}.sync.err{color:var(--bad)}.sync.warn::before{background:#F59E0B}.sync.warn{color:#B45309;background:#FEF3C7}
 @keyframes pulse{50%{opacity:.25}}
 @media (max-width:560px){.sync{display:none}}
 .hero p#heroDesc{max-width:78ch}
@@ -2301,7 +2301,7 @@ async function muQueueRun(){
         if(batch.some(x=>x.local)){ try{ const fresh=await fetchState(); if(!PENDING.length) applyState(fresh); }catch(e){} }
         setSync("err"); batch.forEach(x=>x.reject(err)); continue; }
       let cur=st; if(PENDING.length){ cur=JSON.parse(JSON.stringify(st)); PENDING.forEach(p=>applyOpsLocal(cur,p)); }
-      MU_SRV.ok++; MU_SRV.saveAt=Date.now(); applyState(cur); if(!PENDING.length&&!MU_Q.length) setSync("ok"); if(S.tab==="pengaturan") renderSet();
+      MU_SRV.ok++; MU_SRV.saveAt=Date.now(); MU_SRV.lastErr=""; applyState(cur); if(!PENDING.length&&!MU_Q.length) setSync("ok"); if(S.tab==="pengaturan") renderSet();
       batch.forEach(x=>x.resolve()); }
   } finally { MU_QRUN=false; } }
 function sheetOp(op){
@@ -4605,7 +4605,7 @@ async function onSession(s){
   if(!UNLOCKED_ONCE){ UNLOCKED_ONCE=true; startData(); }
 }
 let UNLOCKED_ONCE=false;
-let MU_REFRESH_LATER=null;
+let MU_REFRESH_LATER=null, MU_REF_FAIL=0;
 function muDlgOpen(){ return [...document.querySelectorAll("dialog")].some(d=>d.open&&d.id!=="upPickHost"); }
 document.addEventListener("close",e=>{ if(!(e.target instanceof HTMLDialogElement)) return; setTimeout(()=>{ if(MU_REFRESH_LATER&&!muDlgOpen()){ const f=MU_REFRESH_LATER; MU_REFRESH_LATER=null; f(); } },300); },true);
 function lockUnit(){
@@ -4715,7 +4715,8 @@ function renderSet(){
      <div class="mu-sc-row"><span>Data terakhir dimuat</span><b>${muAgo(MU_SRV.at)}</b></div>
      <div class="mu-sc-row"><span>Sedang menunggu</span><b>${PENDING.length+MU_Q.length} perubahan</b></div>
      <div class="mu-sc-row"><span>Berhasil / gagal (sesi ini)</span><b>${MU_SRV.ok} / ${MU_SRV.fail}</b></div>
-     ${MU_SRV.lastErr?`<div class="mu-sc-row"><span>Gagal terakhir</span><b class="mu-sc-err">${esc(MU_SRV.lastErr)}</b></div>`:""}`,
+     ${MU_SRV.lastErr?`<div class="mu-sc-row"><span>Gagal menyimpan terakhir</span><b class="mu-sc-err">${esc(MU_SRV.lastErr)}</b></div>`:""}
+     ${MU_SRV.loadErr?`<div class="mu-sc-row"><span>Gagal memuat ulang</span><b style="color:#B45309">${esc(MU_SRV.loadErr)} · dicoba lagi otomatis</b></div>`:""}`,
     chip(!(PENDING.length+MU_Q.length)&&!MU_SRV.lastErr,PENDING.length+MU_Q.length?"Menyimpan…":MU_SRV.lastErr?"Ada yang gagal":"Aman"))+
   card("Akses","Pemilik &amp; Editor",own?"Tambah email yang boleh mengubah data, ubah perannya, atau cabut aksesnya.":"Daftar orang yang punya akses. Hanya Pemilik yang bisa mengubah.",
     `<div class="mu-sc-me">Masuk sebagai <b>${esc(meEmail)}</b> · ${ROLE_TXT[role]||""}</div><div id="setRoles" class="mu-sc-roles"><div class="note">Memuat daftar…</div></div>`)+
@@ -5689,8 +5690,13 @@ document.addEventListener("click",e=>{
 });
 
 /* ---------- mulai ---------- */
-function setSync(kind){ const el=$("#sync"); if(!el) return; el.hidden=false; el.className="sync "+(kind==="busy"?"busy":kind==="err"?"err":"");
-  el.textContent=kind==="busy"?"Memperbarui…":kind==="err"?"Gagal memperbarui":`Tersinkron ${pad(new Date().getHours())}.${pad(new Date().getMinutes())}`; }
+/* Status sinkron di kanan atas:
+   err  = perubahan Anda GAGAL disimpan (merah)
+   warn = hanya memuat ulang data yang tertunda (kuning); data yang sudah tersimpan aman, web mencoba lagi sendiri */
+function setSync(kind){ const el=$("#sync"); if(!el) return; el.hidden=false; el.className="sync "+(kind==="busy"?"busy":kind==="err"?"err":kind==="warn"?"warn":"");
+  el.textContent=kind==="busy"?"Memperbarui…":kind==="err"?"Gagal menyimpan":kind==="warn"?"Koneksi lambat · mencoba lagi":`Tersinkron ${pad(new Date().getHours())}.${pad(new Date().getMinutes())}`;
+  el.title=kind==="err"?"Ada perubahan yang gagal disimpan. Klik untuk melihat detail di Pengaturan.":kind==="warn"?"Data terbaru belum berhasil dimuat dari Google Sheet. Perubahan yang sudah tersimpan aman. Klik untuk detail.":"Klik untuk melihat status sinkron";
+  el.style.cursor="pointer"; if(!el._muClick){ el._muClick=1; el.addEventListener("click",()=>{ if(role==="owner"||role==="editor") setTab("pengaturan"); }); } }
 async function boot(){
   if(!window.supabase){ mode="error"; S.ready=true; render(); return; }
   sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storageKey:'kta-web-auth'}});
@@ -5710,8 +5716,11 @@ async function startData(){
     try{ const st=await fetchState(); if(rev!==WRITE_REV||PENDING.length)return;
       if(muDlgOpen()){ MU_REFRESH_LATER=refresh; return; }
       if(JSON.stringify(st)!==lastJson) applyState(st);
-      if(mode==="error"){ mode="ok"; render(); } setSync("ok");
-    }catch(e){ if(rev===WRITE_REV&&!PENDING.length)setSync("err"); } };
+      if(mode==="error"){ mode="ok"; render(); } MU_REF_FAIL=0; MU_SRV.loadErr=""; setSync("ok");
+    }catch(e){ if(rev!==WRITE_REV||PENDING.length) return;
+      // gagal memuat ulang (bukan gagal menyimpan): coba lagi sebentar lagi, tandai kuning bila berulang
+      MU_REF_FAIL++; MU_SRV.loadErr=(e&&e.message)||"Gagal memuat data"; if(MU_REF_FAIL>=2) setSync("warn");
+      if(MU_REF_FAIL<=3) setTimeout(refresh,4000*MU_REF_FAIL); } };
   setInterval(refresh,20000);
   document.addEventListener("visibilitychange",refresh); window.addEventListener("focus",refresh);
 }
