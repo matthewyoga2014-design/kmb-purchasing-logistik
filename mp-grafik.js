@@ -175,8 +175,19 @@
   }
 
   // ---------- halaman ----------
+  // hasil disimpan: dihitung ulang hanya bila data / filter / foto harian berubah (render lain cukup pakai ulang)
+  const IDS = new WeakMap(); let IDN = 0;
+  const idOf = (o) => { if (!o || typeof o !== 'object') return 0; if (!IDS.has(o)) IDS.set(o, ++IDN); return IDS.get(o); };
+  let MEMO = { k: '', v: '' };
   function html() {
     loadSeries();
+    const key = [idOf(DATA), MULTI ? PROJ.sites.map((x) => idOf(typeof SITE_DATA !== 'undefined' ? SITE_DATA[x.id] : null)).join('.') : '', ui.gmode, ui.gfrom, ui.gto, ui.afl, ui.jsf, SER.at, TD(), typeof IS_OWNER !== 'undefined' && IS_OWNER, typeof DL !== 'undefined' && DL].join('|');
+    if (MEMO.k === key) return MEMO.v;
+    const v = build();
+    MEMO = { k: key, v };
+    return v;
+  }
+  function build() {
     const C = cur(), mode = ui.gmode, t = TD(), live = RT() === t;
     const D = daily(), endP = live ? null : D[D.length - 1];
     const holdN = endP ? (endP.hold || 0) : C.pos.filter((x) => holdV(x.p)).length;
@@ -228,8 +239,8 @@
     <div class="card"><div class="gp-h"><div><h2>Kenapa belum terpenuhi? · pelamar gugur di tahap mana</h2><p>Jumlah pelamar yang berhenti di tiap tahap rekrutmen, beserta catatan yang paling sering</p></div><div class="gp-lg">${Object.keys(FL).map((k) => `<span><i style="background:${FC[k]}"></i>${FL[k]}</span>`).join('')}</div></div>
       ${fun.map((f) => `<div class="gp-fr"><b>${f.lbl}</b><div class="gp-bar" style="width:${f.tot ? Math.max(6, f.tot / mxF * 100) : 0}%">${Object.keys(FL).filter((k) => f.n[k]).map((k) => `<i style="width:${f.n[k] / f.tot * 100}%;background:${FC[k]}"></i>`).join('')}${f.tot ? `<span>${f.tot}</span>` : ''}</div><div class="gp-ch">${f.tot ? Object.keys(FL).filter((k) => f.n[k]).map((k) => `<em class="gp-c ${k}">${f.n[k]} ${FL[k]}</em>`).join('') : '<span class="small">tidak ada</span>'}${f.top.length ? `<div class="small">${f.top.map(E).join(' · ')}</div>` : ''}</div></div>`).join('')}
       ${topF.length ? `<p class="small" style="margin:10px 0 0">💡 Paling banyak gugur di ${topF.map((f) => `<b>${f.lbl} (${f.tot})</b>`).join(' dan ')}.${nrTot ? ` ${nrTot} pelamar tidak merespons.` : ''}</p>` : ''}</div>
-    <div class="card"><div class="gp-h"><div><h2>Posisi belum terpenuhi · alasan</h2><p>${openRows.length} posisi · urut dari yang paling lama terbuka (sejak tanggal pengajuan PTK)</p></div></div>
-      ${openRows.length ? `<div class="tw"><table class="t"><thead><tr><th>No</th>${MULTI || hasArea() ? '<th>Jobsite</th>' : ''}<th>Jabatan</th><th>Terbuka</th><th>Pelamar</th><th>Gugur karena</th><th>Kandidat terbaik saat ini</th></tr></thead><tbody>
+    <div class="card"><div class="gp-h"><div><h2>Posisi belum terpenuhi · alasan</h2><p>${openRows.length} posisi · urut dari yang paling lama open (sejak tanggal pengajuan PTK)</p></div></div>
+      ${openRows.length ? `<div class="tw"><table class="t"><thead><tr><th>No</th>${MULTI || hasArea() ? '<th>Jobsite</th>' : ''}<th>Jabatan</th><th>Open</th><th>Pelamar</th><th>Gugur karena</th><th>Kandidat terbaik saat ini</th></tr></thead><tbody>
       ${openRows.map((r) => `<tr><td>${E(r.x.p.no)}</td>${MULTI || hasArea() ? `<td>${jsBadge(r.x)}</td>` : ''}<td><b>${E(r.x.p.jabatan || '')}</b>${vac(r.x.p) ? '' : `<div class="small">pengganti ${E(r.x.p.nama)}</div>`}${r.hold ? ' <span class="gp-tag" style="background:#E2E8F0;color:#475569">HOLD · ditunda</span>' : ''}</td><td class="nw">${r.days == null ? '<span class="small">belum ada tgl pengajuan</span>' : `<span class="dd ${r.days > 60 ? 'crit' : r.days > 30 ? 'warn' : 'good'}">${r.days} hari</span>`}</td><td>${r.nc}</td><td class="small">${E(r.why)}</td><td class="small"><b>${E(r.best)}</b></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Semua posisi sudah terpenuhi 🎉</div>'}</div>`;
   }
 
@@ -241,7 +252,7 @@
     add('Bulanan', [['Bulan', 'Plan (tanpa HOLD)', 'Actual', '% Pemenuhan']].concat(periodSeries('bulanan').map((p) => [p.lbl, p.plan, p.act, p.plan ? Math.round(p.act / p.plan * 100) : 0])), [10, 8, 8, 14, 12]);
     add('Gugur per Tahap', [['Tahap', 'Tidak Lolos', 'No Response', 'Mundur', 'Menolak OL', 'Total', 'Catatan terbanyak']].concat(funnel(cands(C.pos)).map((f) => [f.lbl, f.n.tl, f.n.nr, f.n.md, f.n.ol, f.tot, f.top.join('; ')])), [24, 11, 12, 9, 11, 8, 60]);
     const t = TD();
-    add('Posisi Belum Terpenuhi', [['No', 'Jobsite', 'Jabatan', 'Status', 'Tgl Pengajuan', 'Terbuka (hari)', 'Jumlah pelamar']].concat(C.pos.filter((x) => vac(x.p) || /^(open|continue)$/i.test(String(x.p.status || ''))).map((x) => [x.p.no, MULTI ? x.site.name : (x.p.area || ''), x.p.jabatan || '', x.p.status || '', x.p.aju || '', isoD(x.p.aju) ? dd(t, x.p.aju) : '', (x.p.cands || []).length])), [6, 18, 26, 10, 14, 14, 14]);
+    add('Posisi Belum Terpenuhi', [['No', 'Jobsite', 'Jabatan', 'Status', 'Tgl Pengajuan', 'Open (hari)', 'Jumlah pelamar']].concat(C.pos.filter((x) => vac(x.p) || /^(open|continue)$/i.test(String(x.p.status || ''))).map((x) => [x.p.no, MULTI ? x.site.name : (x.p.area || ''), x.p.jabatan || '', x.p.status || '', x.p.aju || '', isoD(x.p.aju) ? dd(t, x.p.aju) : '', (x.p.cands || []).length])), [6, 18, 26, 10, 14, 14, 14]);
     XLSX.writeFile(wb, `Grafik_Pemenuhan_${String(PROJ.title || PROJ.name || 'Manpower').replace(/^Monitoring Manpower\s*/i, '').replace(/[^\w-]+/g, '_')}_${t}.xlsx`);
   }
 
