@@ -110,7 +110,7 @@
       const n = { tl: 0, nr: 0, md: 0, ol: 0 }; L.forEach(({ c }) => n[FAIL[c.status]]++);
       const notes = new Map(); L.forEach(({ c }) => { const k = noteKey(c.note); if (k) notes.set(k.toLowerCase(), [(notes.get(k.toLowerCase()) || [0])[0] + 1, k]); });
       const top = [...notes.values()].sort((a, b) => b[0] - a[0]).slice(0, 2).map(([k, t]) => t + (k > 1 ? ` (${k})` : ''));
-      return { lbl, n, tot: L.length, top };
+      return { lbl, n, tot: L.length, top, L };
     });
   }
 
@@ -132,7 +132,7 @@
     const lab = pts.map((p, i) => (i % every === 0 || i === pts.length - 1) ? tx(X(i), B + 18, p.lbl) : '').join('');
     const last = pts[pts.length - 1], lx = Math.max(L + 80, X(pts.length - 1) - 86), ly = Math.min(B - 50, Y(last.act) + 10);
     const tip = `<rect x="${lx - 76}" y="${ly}" width="152" height="40" rx="8" fill="#29292C"/>${tx(lx, ly + 16, last.lbl, { c: '#fff', fw: 700 })}${tx(lx, ly + 31, `Actual ${last.act} / Plan ${last.plan} · ${last.plan ? Math.round(last.act / last.plan * 100) : 0}%`, { c: '#E5E5E5', fs: 10.5 })}`;
-    return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Plan vs Actual">${g}<path d="${a}Z" fill="#FCEBEB"/>${pl('plan', '#94A3B8', 2, '5 4')}${pl('act', '#DC3737', 2.6)}${dots}${lab}${tip}</svg>`;
+    return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Plan vs Actual">${g}<path d="${a}Z" fill="#FCEBEB"/>${pl('plan', '#94A3B8', 2, '5 4')}${pl('act', '#DC3737', 2.6)}${dots}${lab}</svg>`;
   }
   function pctBars(pts) {
     if (!pts.length) return '<div class="empty">Belum ada data.</div>';
@@ -159,7 +159,7 @@
     const W = 640, H = 230, L = 34, R = 626, T = 16, B = 196, mx = Math.max(4, ...I2, ...O2), bw = (R - L) / K.length;
     let g = ''; const st = Math.max(1, Math.ceil(mx / 5)); for (let v = 0; v <= mx; v += st) { const y = B - v / mx * (B - T); g += `<line x1="${L}" x2="${R}" y1="${y}" y2="${y}" stroke="#F1F1F3"/>${tx(L - 8, y + 4, v, { an: 'end' })}`; }
     const bars = K.map(([, lbl], i) => { const x = L + i * bw + bw * 0.16, w = bw * 0.32;
-      return [[I2[i], '#16A34A', 0, 'Masuk'], [O2[i], '#F87171', w + 3, 'Keluar']].map(([v, c, o, n]) => { const h = v / mx * (B - T); return `<rect x="${x + o}" y="${B - h}" width="${w}" height="${Math.max(h, 1)}" rx="4" fill="${c}"><title>${E(lbl)} · ${n}: ${v}</title></rect>${v ? tx(x + o + w / 2, B - h - 5, v, { c: '#29292C', fw: 700, fs: 10.5 }) : ''}`; }).join('') + tx(x + w + 1, B + 18, lbl);
+      return [[I2[i], '#16A34A', 0, 'Masuk'], [O2[i], '#F87171', w + 3, 'Keluar']].map(([v, c, o, n]) => { const h = v / mx * (B - T); return `<rect x="${x + o}" y="${B - h}" width="${w}" height="${Math.max(h, 1)}" rx="4" fill="${c}"><title>${E(lbl)} · ${n}: ${v}</title></rect>`; }).join('') + tx(x + w + 1, B + 18, lbl);
     }).join('');
     const noOut = C.out.filter((x) => !isoD(x.a.keluar)).length;
     return { svg: `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Masuk vs keluar">${g}${bars}</svg>`, noOut, inR: C.akt.concat(C.out).filter((x) => inR(x.a.masuk)).length, outR: C.out.filter((x) => inR(x.a.keluar)).length };
@@ -181,7 +181,7 @@
   let MEMO = { k: '', v: '' };
   function html() {
     loadSeries();
-    const key = [idOf(DATA), MULTI ? PROJ.sites.map((x) => idOf(typeof SITE_DATA !== 'undefined' ? SITE_DATA[x.id] : null)).join('.') : '', ui.gmode, ui.gfrom, ui.gto, ui.afl, ui.jsf, SER.at, TD(), typeof IS_OWNER !== 'undefined' && IS_OWNER, typeof DL !== 'undefined' && DL].join('|');
+    const key = [idOf(DATA), MULTI ? PROJ.sites.map((x) => idOf(typeof SITE_DATA !== 'undefined' ? SITE_DATA[x.id] : null)).join('.') : '', ui.gmode, ui.gpre, ui.gpAll, ui.gfrom, ui.gto, ui.afl, ui.jsf, SER.at, TD(), typeof IS_OWNER !== 'undefined' && IS_OWNER, typeof DL !== 'undefined' && DL].join('|');
     if (MEMO.k === key) return MEMO.v;
     const v = build();
     MEMO = { k: key, v };
@@ -214,34 +214,39 @@
         return { x, days, nc: cs.length, why, best: best.length ? `${best.length} pelamar · tahap ${ST[stIdx(best[0])]}` : '— belum ada kandidat aktif', hold: /hold/i.test(x.p.status || '') };
       }).sort((a, b) => (a.hold - b.hold) || ((b.days == null ? -1 : b.days) - (a.days == null ? -1 : a.days)));
     const jsBadge = (x) => MULTI ? `<span class="hs" style="${typeof siteTone === 'function' ? siteTone(x.site.id) : ''}">${E(x.site.name)}</span>` : x.p.area ? `<span class="abadge ${x.p.area === 'Mining' ? 'am' : 'ah'}">${E(x.p.area)}</span>` : '';
-    const anyEst = pts.some((p) => p.est) || bars.some((p) => p.est);
-    const bar = window.KTKontrak ? (MULTI ? KTKontrak.jsfBar('aktif') : KTKontrak.areaBar('aktif')) : '';
-    const topF = fun.slice().sort((a, b) => b.tot - a.tot).filter((f) => f.tot).slice(0, 2);
-    const nrTot = fun.reduce((s, f) => s + f.n.nr, 0);
-    const PRE = [['7', '7 hari'], ['30', '30 hari'], ['bln', 'Bulan ini'], ['3bln', '3 bulan'], ['thn', 'Tahun ini'], ['all', 'Semua']];
-    const rng = `<div class="gp-rng"><span class="small">Periode:</span>${PRE.map(([k, l]) => `<button type="button" data-gpre="${k}" class="${ui.gpre === k ? 'on' : ''}">${l}</button>`).join('')}<label>Dari <input type="date" id="gpFrom" value="${isoD(ui.gfrom) ? ui.gfrom : ''}" max="${t}"></label><label>s/d <input type="date" id="gpTo" value="${isoD(ui.gto) ? ui.gto : ''}" max="${t}"></label><span class="small">${allR() ? 'semua data' : fmtD(RF() === '0000-01-01' ? '' : RF()) + ' – ' + fmtD(RT())}</span></div>`;
-    return rng + `<div class="gp-top"><div class="seg">${[['harian', 'Harian'], ['bulanan', 'Bulanan'], ['tahunan', 'Tahunan']].map(([k, l]) => `<button type="button" data-gmode="${k}" class="${mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>${bar}<span style="flex:1"></span>${(typeof IS_OWNER !== 'undefined' && IS_OWNER) || (typeof DL !== 'undefined' && DL) ? '<button type="button" class="btn btn-g" id="gpXlsx">Download Excel</button>' : ''}</div>
-    <div class="gp-kpis">
-      <div class="gp-k"><span>Pemenuhan ${live ? 'hari ini' : 'per ' + fmtD(RT())}</span><b>${pct}%</b>${firstPct != null ? `<small class="${pct >= firstPct ? 'up' : 'dn'}">${pct >= firstPct ? '▲' : '▼'} dari ${firstPct}% (${+first.d.slice(8)} ${MN[+first.d.slice(5, 7) - 1]})</small>` : ''}</div>
-      <div class="gp-k"><span>Actual / Plan${holdN ? ' (tanpa HOLD)' : ''}</span><b>${act} / ${plan}</b>${first ? `<small class="${act >= first.act ? 'up' : 'dn'}">${act >= first.act ? '▲ +' : '▼ '}${act - first.act} orang sejak ${+first.d.slice(8)} ${MN[+first.d.slice(5, 7) - 1]}</small>` : ''}</div>
-      <div class="gp-k"><span>Vacant</span><b style="color:#DC2626">${vacN}</b><small>${live ? brk : 'per ' + fmtD(RT())}${holdN ? `<br><span style="color:#64748B">+ ${holdN} posisi HOLD (ditunda, tidak dihitung)</span>` : ''}</small></div>
-      <div class="gp-k"><span>Masuk ${allR() ? '(semua)' : 'dalam periode'}</span><b>${io.inR || 0}</b><small>Keluar ${io.outR || 0}</small></div>
-      <div class="gp-k"><span>Rata-rata lama pemenuhan</span><b>${avg != null ? avg + ' hari' : '–'}</b><small>${durs.length ? `pengajuan PTK s/d On Site · ${durs.length} orang` : 'butuh tanggal pengajuan & On Site'}</small></div>
-    </div>
-    <div class="gp-g2">
-      <div class="card"><div class="gp-h"><div><h2>Plan vs Actual · ${mode}</h2><p>${mode === 'harian' ? (D.length ? `${+D[0].d.slice(8)} ${MN[+D[0].d.slice(5, 7) - 1]} – hari ini · dari foto data harian` : 'hari ini') : mode === 'bulanan' ? 'akhir tiap bulan' : 'akhir tiap tahun'}${SER.rows ? '' : ' · memuat…'}</p></div><div class="gp-lg"><span><i style="background:#94A3B8"></i>Plan (tanpa HOLD)</span><span><i style="background:#DC3737"></i>Actual</span><span><i style="background:#FCEBEB;border:1px solid #F5B5B5"></i>Vacant</span></div></div>${lineChart(pts)}</div>
-      <div class="card"><div class="gp-h"><div><h2>% Pemenuhan ${mode === 'tahunan' ? 'per tahun' : 'per bulan'}</h2><p>${mode === 'tahunan' ? 'akhir tahun' : 'akhir bulan'}</p></div><span class="small">sejak ${D.length ? fmtD(D[0].d) : 'foto data pertama'} · data asli</span></div>${pctBars(bars)}</div>
-    </div>
-    <div class="gp-g2">
-      <div class="card"><div class="gp-h"><div><h2>Karyawan masuk vs keluar · ${mode === 'tahunan' ? 'per tahun' : 'per bulan'}</h2><p>Masuk = Tanggal Masuk · Keluar = MP Out${io.noOut ? ` · ${io.noOut} MP Out belum ada tanggal keluar` : ''}</p></div><div class="gp-lg"><span><i style="background:#16A34A"></i>Masuk</span><span><i style="background:#F87171"></i>Keluar</span></div></div>${io.svg}</div>
-      <div class="card"><div class="gp-h"><div><h2>Hasil semua pelamar</h2><p>${dn.tot} pelamar${allR() ? '' : ' · melamar dalam periode'}</p></div></div>${dn.svg}</div>
-    </div>
-    <div class="card"><div class="gp-h"><div><h2>Kenapa belum terpenuhi? · pelamar gugur di tahap mana</h2><p>Jumlah pelamar yang berhenti di tiap tahap rekrutmen, beserta catatan yang paling sering</p></div><div class="gp-lg">${Object.keys(FL).map((k) => `<span><i style="background:${FC[k]}"></i>${FL[k]}</span>`).join('')}</div></div>
-      ${fun.map((f) => `<div class="gp-fr"><b>${f.lbl}</b><div class="gp-bar" style="width:${f.tot ? Math.max(6, f.tot / mxF * 100) : 0}%">${Object.keys(FL).filter((k) => f.n[k]).map((k) => `<i style="width:${f.n[k] / f.tot * 100}%;background:${FC[k]}"></i>`).join('')}${f.tot ? `<span>${f.tot}</span>` : ''}</div><div class="gp-ch">${f.tot ? Object.keys(FL).filter((k) => f.n[k]).map((k) => `<em class="gp-c ${k}">${f.n[k]} ${FL[k]}</em>`).join('') : '<span class="small">tidak ada</span>'}${f.top.length ? `<div class="small">${f.top.map(E).join(' · ')}</div>` : ''}</div></div>`).join('')}
-      ${topF.length ? `<p class="small" style="margin:10px 0 0">💡 Paling banyak gugur di ${topF.map((f) => `<b>${f.lbl} (${f.tot})</b>`).join(' dan ')}.${nrTot ? ` ${nrTot} pelamar tidak merespons.` : ''}</p>` : ''}</div>
-    <div class="card"><div class="gp-h"><div><h2>Posisi belum terpenuhi · alasan</h2><p>${openRows.length} posisi · urut dari yang paling lama open (sejak tanggal pengajuan PTK)</p></div></div>
-      ${openRows.length ? `<div class="tw"><table class="t"><thead><tr><th>No</th>${MULTI || hasArea() ? '<th>Jobsite</th>' : ''}<th>Jabatan</th><th>Open</th><th>Pelamar</th><th>Gugur karena</th><th>Kandidat terbaik saat ini</th></tr></thead><tbody>
-      ${openRows.map((r) => `<tr><td>${E(r.x.p.no)}</td>${MULTI || hasArea() ? `<td>${jsBadge(r.x)}</td>` : ''}<td><b>${E(r.x.p.jabatan || '')}</b>${vac(r.x.p) ? '' : `<div class="small">pengganti ${E(r.x.p.nama)}</div>`}${r.hold ? ' <span class="gp-tag" style="background:#E2E8F0;color:#475569">HOLD · ditunda</span>' : ''}</td><td class="nw">${r.days == null ? '<span class="small">belum ada tgl pengajuan</span>' : `<span class="dd ${r.days > 60 ? 'crit' : r.days > 30 ? 'warn' : 'good'}">${r.days} hari</span>`}</td><td>${r.nc}</td><td class="small">${E(r.why)}</td><td class="small"><b>${E(r.best)}</b></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty">Semua posisi sudah terpenuhi 🎉</div>'}</div>`;
+    const bar = window.KTKontrak ? (MULTI ? KTKontrak.jsfBar('aktif') : hasArea() ? KTKontrak.areaBar('aktif') : '') : '';
+    const topF = fun.slice().sort((a, b) => b.tot - a.tot).filter((f) => f.tot)[0];
+    const PRE = [['7', '7 hari'], ['30', '30 hari'], ['bln', 'Bulan ini'], ['3bln', '3 bulan'], ['thn', 'Tahun ini'], ['all', 'Semua data'], ['custom', 'Pilih tanggal…']];
+    const rangeTxt = allR() ? 'semua data' : fmtD(RF() === '0000-01-01' ? '' : RF()) + ' – ' + fmtD(RT());
+    const sel = `<label class="gp-sel">Periode: <select id="gpPre">${PRE.map(([k, l]) => `<option value="${k}" ${ui.gpre === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`;
+    const cust = ui.gpre === 'custom' ? `<label class="gp-d">Dari <input type="date" id="gpFrom" value="${isoD(ui.gfrom) ? ui.gfrom : ''}" max="${t}"></label><label class="gp-d">s/d <input type="date" id="gpTo" value="${isoD(ui.gto) ? ui.gto : ''}" max="${t}"></label>` : '';
+    const canX = (typeof IS_OWNER !== 'undefined' && IS_OWNER) || (typeof DL !== 'undefined' && DL);
+    const top = `<div class="gp-top">${sel}${cust}${bar}<span style="flex:1"></span>${canX ? '<button type="button" class="btn btn-g" id="gpXlsx">⬇ Excel</button>' : ''}</div>`;
+    const kpis = `<div class="gp-kpis">
+      <div class="gp-k"><span>Pemenuhan ${live ? '' : 'per ' + fmtD(RT())}</span><b>${pct}%</b><small>${act} dari ${plan} posisi${firstPct != null && firstPct !== pct ? ` <em class="${pct > firstPct ? 'up' : 'dn'}">${pct > firstPct ? '▲' : '▼'} dari ${firstPct}%</em>` : ''}</small></div>
+      <div class="gp-k"><span>Kosong (Vacant)</span><b style="color:#DC2626">${vacN}</b><small>${live && brk ? brk : 'posisi belum terisi'}${holdN ? ` · + ${holdN} HOLD` : ''}</small></div>
+      <div class="gp-k"><span>Masuk / Keluar ${allR() ? '' : '(periode)'}</span><b>${io.inR || 0} / ${io.outR || 0}</b><small>karyawan</small></div>
+      <div class="gp-k"><span>Rata-rata lama Open</span><b>${avg != null ? avg + ' hari' : '–'}</b><small>${durs.length ? 'PTK diajukan s/d On Site' : 'butuh tgl pengajuan & On Site'}</small></div>
+    </div>`;
+    const seg = `<div class="seg">${[['harian', 'Harian'], ['bulanan', 'Bulanan'], ['tahunan', 'Tahunan']].map(([k, l]) => `<button type="button" data-gmode="${k}" class="${mode === k ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+    const row1 = `<div class="gp-g2">
+      <div class="card"><div class="gp-h"><div><h2>Plan vs Actual</h2><p>${rangeTxt} · data asli${SER.rows ? '' : ' · memuat…'}</p></div>${seg}</div>${lineChart(pts)}<div class="gp-lg"><span><i style="background:#94A3B8"></i>Plan (tanpa HOLD)</span><span><i style="background:#DC3737"></i>Actual</span><span class="small">arahkan kursor ke titik untuk melihat angka</span></div></div>
+      <div class="card"><div class="gp-h"><div><h2>Masuk vs Keluar</h2><p>${mode === 'tahunan' ? 'per tahun' : 'per bulan'}${io.noOut ? ` · ${io.noOut} MP Out belum ada tgl keluar` : ''}</p></div></div>${io.svg}<div class="gp-lg"><span><i style="background:#16A34A"></i>Masuk</span><span><i style="background:#F87171"></i>Keluar</span></div></div>
+    </div>`;
+    const who = (f) => f.L.slice(0, 40).map(({ c, x }) => `<li><b>${E(c.name)}</b> · ${E(x.p.jabatan || '')} · <em class="gp-c ${FAIL[c.status]}">${E(c.status)}</em>${c.note ? ` <span class="small">${E(noteKey(c.note))}</span>` : ''}</li>`).join('') + (f.L.length > 40 ? `<li class="small">… dan ${f.L.length - 40} lainnya</li>` : '');
+    const row2 = `<div class="gp-g2">
+      <div class="card"><div class="gp-h"><div><h2>Gugur di tahap mana?</h2><p>${allR() ? 'semua pelamar' : 'pelamar yang melamar dalam periode'}</p></div></div>
+        ${fun.map((f) => `<details class="gp-fr"${f.tot ? '' : ' data-empty'}><summary><b>${f.lbl}</b><div class="gp-bw"><div class="gp-bar" style="width:${f.tot ? Math.max(4, f.tot / mxF * 100) : 0}%">${Object.keys(FL).filter((k) => f.n[k]).map((k) => `<i style="width:${f.n[k] / f.tot * 100}%;background:${FC[k]}" title="${FL[k]}: ${f.n[k]}"></i>`).join('')}</div></div><span class="gp-n">${f.tot}</span></summary>${f.tot ? `<ul>${who(f)}</ul>` : ''}</details>`).join('')}
+        <div class="gp-lg" style="margin-top:8px">${Object.keys(FL).map((k) => `<span><i style="background:${FC[k]}"></i>${FL[k]}</span>`).join('')}</div>
+        ${topF ? `<p class="small" style="margin:6px 0 0">💡 Paling banyak gugur di <b>${topF.lbl}</b>. Klik baris untuk melihat nama &amp; alasannya.</p>` : ''}</div>
+      <div class="card"><div class="gp-h"><div><h2>Hasil pelamar</h2><p>${dn.tot} pelamar</p></div></div>${dn.svg}</div>
+    </div>`;
+    const N = 5, showAll = !!ui.gpAll, rowsShown = showAll ? openRows : openRows.slice(0, N);
+    const row3 = `<div class="card"><div class="gp-h"><div><h2>Posisi Open</h2><p>${openRows.length} posisi · urut dari yang paling lama open (sejak tanggal pengajuan PTK)</p></div></div>
+      ${openRows.length ? `<div class="tw"><table class="t"><thead><tr><th>No</th>${MULTI || hasArea() ? '<th>Jobsite</th>' : ''}<th>Jabatan</th><th>Open</th><th>Gugur karena</th><th>Kandidat terbaik</th></tr></thead><tbody>
+      ${rowsShown.map((r) => `<tr><td>${E(r.x.p.no)}</td>${MULTI || hasArea() ? `<td>${jsBadge(r.x)}</td>` : ''}<td><b>${E(r.x.p.jabatan || '')}</b>${vac(r.x.p) ? '' : `<div class="small">pengganti ${E(r.x.p.nama)}</div>`}${r.hold ? ' <span class="gp-tag" style="background:#E2E8F0;color:#475569">HOLD · ditunda</span>' : ''}</td><td class="nw">${r.days == null ? '<span class="small">belum ada tgl pengajuan</span>' : `<span class="dd ${r.days > 60 ? 'crit' : r.days > 30 ? 'warn' : 'good'}">${r.days} hari</span>`}</td><td class="small">${E(r.why)}</td><td class="small"><b>${E(r.best)}</b></td></tr>`).join('')}</tbody></table></div>
+      ${openRows.length > N ? `<button type="button" class="gp-more" id="gpAll">${showAll ? 'Tampilkan 5 teratas ▴' : `Lihat semua ${openRows.length} posisi ▾`}</button>` : ''}` : '<div class="empty">Semua posisi sudah terpenuhi 🎉</div>'}</div>`;
+    return top + kpis + row1 + row2 + row3;
   }
 
   async function excel() {
@@ -260,11 +265,14 @@
     const m = e.target.closest && e.target.closest('[data-gmode]');
     if (m) { e.preventDefault(); ui.gmode = m.dataset.gmode; render(); return; }
     if (e.target.closest && e.target.closest('#gpXlsx')) excel();
+    if (e.target.closest && e.target.closest('#gpAll')) { ui.gpAll = !ui.gpAll; MEMO.k = ''; render(); return; }
     const p = e.target.closest && e.target.closest('[data-gpre]');
     if (p) { e.preventDefault(); preset(p.dataset.gpre); if (p.dataset.gpre === '7' || p.dataset.gpre === '30' || p.dataset.gpre === 'bln') ui.gmode = 'harian'; render(); }
   });
   document.addEventListener('change', (e) => {
-    const t = e.target; if (!t || (t.id !== 'gpFrom' && t.id !== 'gpTo')) return;
+    const t = e.target;
+    if (t && t.id === 'gpPre') { if (t.value === 'custom') { ui.gpre = 'custom'; saveR(); } else { preset(t.value); if (/^(7|30|bln)$/.test(t.value)) ui.gmode = 'harian'; } MEMO.k = ''; render(); return; }
+    if (!t || (t.id !== 'gpFrom' && t.id !== 'gpTo')) return;
     if (t.id === 'gpFrom') ui.gfrom = t.value || ''; else ui.gto = t.value || '';
     if (isoD(ui.gfrom) && isoD(ui.gto) && ui.gfrom > ui.gto) { const x = ui.gfrom; ui.gfrom = ui.gto; ui.gto = x; }
     ui.gpre = 'custom'; saveR(); render();
@@ -273,17 +281,20 @@
   window.MPGrafik = { html };
   const st = document.createElement('style');
   st.textContent = `.gp-rng{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0 0 10px}.gp-rng button{all:unset;cursor:pointer;font-size:12.5px;font-weight:600;padding:5px 11px;border-radius:99px;border:1px solid var(--line,#ECECED);background:var(--card,#fff);color:var(--ink-2,#56565A)}.gp-rng button.on{background:var(--primary,#DC3737);border-color:var(--primary,#DC3737);color:#fff}.gp-rng label{font-size:12.5px;color:var(--ink-2,#56565A);display:inline-flex;gap:5px;align-items:center}.gp-rng input{font:inherit;font-size:12.5px;padding:4px 7px;border:1px solid var(--line,#ddd);border-radius:8px}
-.gp-top{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 14px}.gp-top .kt-jsbar{margin:0}
+.gp-top{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 14px}.gp-top .kt-jsbar{margin:0}.gp-top .kt-jsbar>.small{display:none}
 .gp-top .seg{display:inline-flex;background:var(--card,#fff);border:1px solid var(--line,#ECECED);border-radius:11px;padding:3px}.gp-top .seg button{all:unset;cursor:pointer;padding:6px 13px;border-radius:8px;font-weight:600;font-size:13px;color:var(--ink-2,#56565A)}.gp-top .seg button.on{background:var(--primary-soft,#FCEBEB);color:var(--primary-ink,#C52424);font-weight:800}
-.gp-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:14px}.gp-k{background:var(--card,#fff);border:1px solid var(--line,#ECECED);border-radius:16px;padding:14px 16px}.gp-k span{display:block;color:var(--muted,#8E8E93);font-size:12px}.gp-k b{display:block;font-size:26px;margin:2px 0}.gp-k small{font-weight:700;font-size:11.5px;color:var(--ink-2,#56565A)}.gp-k small.up{color:#15803D}.gp-k small.dn{color:#DC2626}
+.gp-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}.gp-k{background:var(--card,#fff);border:1px solid var(--line,#ECECED);border-radius:16px;padding:14px 16px}.gp-k span{display:block;color:var(--muted,#8E8E93);font-size:12px}.gp-k b{display:block;font-size:26px;margin:2px 0}.gp-k small{font-weight:700;font-size:11.5px;color:var(--ink-2,#56565A)}.gp-k em{font-style:normal}.gp-k .up{color:#15803D}.gp-k .dn{color:#DC2626}
 .gp-g2{display:grid;grid-template-columns:1.35fr 1fr;gap:14px}.gp-g2>.card{margin-bottom:14px}
 .gp-h{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:8px}.gp-h h2{margin:0;font-size:16px}.gp-h p{margin:3px 0 0;color:var(--muted,#8E8E93);font-size:12px}
 .gp-lg{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--ink-2,#56565A)}.gp-lg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
 .gp-tag{font-size:10.5px;font-weight:800;padding:2px 8px;border-radius:999px;background:#FEF3C7;color:#B45309;white-space:nowrap}
-.gp-fr{display:grid;grid-template-columns:170px 1fr 260px;gap:12px;align-items:center;padding:8px 0;border-bottom:1px dashed var(--line,#ECECED)}
+.gp-sel{font-size:13px;font-weight:600;display:inline-flex;gap:6px;align-items:center;background:var(--card,#fff);border:1px solid var(--line,#ECECED);border-radius:10px;padding:4px 4px 4px 11px}.gp-sel select{font:inherit;font-weight:700;border:0;background:transparent;cursor:pointer;padding:2px 4px}.gp-d{font-size:12.5px;color:var(--ink-2,#56565A);display:inline-flex;gap:5px;align-items:center}.gp-d input{font:inherit;font-size:12.5px;padding:4px 7px;border:1px solid var(--line,#ddd);border-radius:8px}
+.gp-fr{border-bottom:1px dashed var(--line,#ECECED)}.gp-fr summary{list-style:none;display:grid;grid-template-columns:170px 1fr 36px;gap:12px;align-items:center;padding:8px 0;cursor:pointer}.gp-fr summary::-webkit-details-marker{display:none}.gp-fr[data-empty] summary{cursor:default;color:var(--muted,#8E8E93)}.gp-fr summary:hover b{color:var(--primary-ink,#C52424)}.gp-n{font-weight:800;text-align:right}.gp-fr ul{margin:0 0 10px;padding:8px 12px 8px 28px;background:var(--bg,#F7F7F8);border-radius:10px;font-size:12.5px;display:grid;gap:4px;max-height:260px;overflow:auto}.gp-bw{min-width:0}
+.gp-more{all:unset;cursor:pointer;display:block;margin:10px auto 0;font-weight:700;font-size:13px;color:var(--primary-ink,#C52424)}.gp-h .seg{display:inline-flex;gap:4px}.gp-h .seg button{all:unset;cursor:pointer;padding:5px 12px;border-radius:99px;border:1px solid var(--line,#ECECED);font-weight:600;font-size:12.5px;color:var(--ink-2,#56565A)}.gp-h .seg button.on{background:var(--primary,#DC3737);border-color:var(--primary,#DC3737);color:#fff}
+.gp-g2 .gp-lg{margin-top:6px}
 .gp-bar{height:22px;border-radius:7px;position:relative;overflow:hidden;display:flex;min-width:0}.gp-bar i{display:block;height:100%}.gp-bar span{position:absolute;left:8px;top:3px;font-weight:800;font-size:11.5px;color:#fff}
 .gp-ch{display:flex;gap:5px;flex-wrap:wrap}.gp-c{font-style:normal;font-size:11px;font-weight:700;padding:2px 7px;border-radius:999px}.gp-c.tl{background:#FEE2E2;color:#B91C1C}.gp-c.nr{background:#F1F5F9;color:#475569}.gp-c.md{background:#FEF3C7;color:#B45309}.gp-c.ol{background:#EDE9FE;color:#5B21B6}.gp-ch .small{flex-basis:100%}
 svg text{font-family:inherit}
-@media (max-width:1000px){.gp-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.gp-g2{grid-template-columns:1fr}.gp-fr{grid-template-columns:1fr}}`;
+@media (max-width:1000px){.gp-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.gp-g2{grid-template-columns:1fr}.gp-fr summary{grid-template-columns:120px 1fr 30px}}`;
   document.head.appendChild(st);
 })();
