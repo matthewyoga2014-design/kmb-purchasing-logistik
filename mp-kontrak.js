@@ -136,11 +136,11 @@
     else { sel = byM[ui.ksel] || []; selTitle = 'Habis kontrak ' + mLabel(ui.ksel); }
     sel = sel.slice().sort((a, b) => (a.akhir || '9').localeCompare(b.akhir || '9') || String(a.p.nama).localeCompare(String(b.p.nama)));
     const st = privOk() ? P().state() : null;
-    const multi = !!PROJ.sites;
+    const multi = !!PROJ.sites, showA = hasArea();
     const sisa = (r) => r.akhir == null ? '<span class="small">–</span>' : r.stop ? '<span class="dd">Selesai</span>' : r.d <= 0 ? `<span class="dd crit">Lewat ${-r.d} hari</span>` : `<span class="dd ${r.d <= 30 ? 'warn' : 'good'}">${r.d} hari</span>`;
     const penB = (r) => !r.pv ? '<span class="small">🔒</span>' : (r.stop ? '<span class="kt-b no">Tidak diperpanjang</span>' : r.pen ? `<span class="kt-b ok" title="${h(r.pen.nilai || '')}">✓ Sudah dinilai${r.pen.nilai ? ' · ' + h(r.pen.nilai) : ''}</span>` : '<span class="kt-b wait">Belum dinilai</span>') + `<div class="small kt-np">${r.nPen ? r.nPen + '× dinilai sebelumnya' : 'belum pernah dinilai'}</div>`;
-    const tbl = sel.length ? `<div class="tw"><table class="t kt-t"><thead><tr><th>No</th><th>Nama</th><th>Jabatan</th>${multi ? '<th>Jobsite</th>' : ''}<th>Tgl Masuk</th><th>Status Kontrak</th><th>Akhir Kontrak</th><th>Sisa</th><th>Kontrak ke</th><th>Penilaian</th><th>Aksi</th></tr></thead><tbody>
-      ${sel.map((r, n) => `<tr><td>${n + 1}</td><td class="b">${h(r.p.nama)}</td><td>${h(r.p.jabatan || '')}</td>${multi ? `<td><span class="hs" style="${typeof siteTone === 'function' ? siteTone(r.site.id) : ''}">${h(r.site.name)}</span></td>` : ''}
+    const tbl = sel.length ? `<div class="tw"><table class="t kt-t"><thead><tr><th>No</th><th>Nama</th><th>Jabatan</th>${multi || showA ? '<th>Jobsite</th>' : ''}<th>Tgl Masuk</th><th>Status Kontrak</th><th>Akhir Kontrak</th><th>Sisa</th><th>Kontrak ke</th><th>Penilaian</th><th>Aksi</th></tr></thead><tbody>
+      ${sel.map((r, n) => `<tr><td>${n + 1}</td><td class="b">${h(r.p.nama)}</td><td>${h(r.p.jabatan || '')}</td>${multi ? `<td><span class="hs" style="${typeof siteTone === 'function' ? siteTone(r.site.id) : ''}">${h(r.site.name)}</span></td>` : showA ? `<td>${r.p.area ? `<span class="abadge ${r.p.area === 'Mining' ? 'am' : 'ah'}">${h((PROJ.short || 'KTA - TRA') + ' ' + r.p.area)}</span>` : '<span class="small">–</span>'}</td>` : ''}
         <td class="nw">${r.p.masuk ? fmt(r.p.masuk) + `<div class="small">${masaKerja(r.p.masuk)}</div>` : '<span class="small">–</span>'}</td><td>${r.p.kontrak ? h(r.p.kontrak) : '<span class="kt-b wait" title="Isi Status Kontrak di MP Aktif">Belum diisi</span>'}</td><td class="nw">${r.akhir ? fmt(r.akhir) : '–'}</td><td class="nw">${sisa(r)}</td>
         <td>${r.pv ? `<b>ke-${r.ke}</b>${r.hist.length ? ` <span class="small">(${r.hist.length} riwayat)</span>` : ''}` : '<span class="small">🔒</span>'}</td><td>${penB(r)}</td>
         <td class="nw"><span class="acts"><button type="button" class="ab" data-kact="riwayat|${r.site.id}|${r.i}">${privOk() ? 'RIWAYAT' : 'DETAIL'}</button>${canAct() && r.akhir ? `<button type="button" class="ab kt-go" data-kact="proses|${r.site.id}|${r.i}">PROSES</button>` : ''}</span></td></tr>`).join('')}</tbody></table></div>`
@@ -286,9 +286,9 @@
     if (typeof loadXLSX === 'function') { try { await loadXLSX(); } catch (e) {} }
     if (typeof XLSX === 'undefined') { toast('Komponen Excel belum termuat, coba lagi.', true); return; }
     const R = rows().filter((r) => r.akhir), M = months(), wb = XLSX.utils.book_new();
-    const multi = !!PROJ.sites;
-    const head = ['No', 'Nama', 'Jabatan'].concat(multi ? ['Jobsite'] : []).concat(['Status Kontrak', 'Tanggal Masuk', 'Akhir Kontrak', 'Sisa Hari']).concat(privOk() ? ['Kontrak ke', 'Sudah dinilai (kali)', 'Penilaian', 'Riwayat'] : []);
-    const line = (r, n) => [n + 1, r.p.nama, r.p.jabatan || ''].concat(multi ? [r.site.name] : []).concat([r.p.kontrak || '', r.p.masuk ? fmt(r.p.masuk) : '', fmt(r.akhir), r.d]).concat(privOk() ? [r.ke, r.nPen || 0, r.stop ? 'Tidak diperpanjang' : r.pen ? 'Sudah dinilai' + (r.pen.nilai ? ' (' + r.pen.nilai + ')' : '') : 'Belum', r.hist.map((x) => `ke-${x.ke} ${x.hasil}${x.nilai ? ' (' + x.nilai + ')' : ''}`).join('; ')] : []);
+    const multi = !!PROJ.sites, showA = hasArea();
+    const head = ['No', 'Nama', 'Jabatan'].concat(multi || showA ? ['Jobsite'] : []).concat(['Status Kontrak', 'Tanggal Masuk', 'Akhir Kontrak', 'Sisa Hari']).concat(privOk() ? ['Kontrak ke', 'Sudah dinilai (kali)', 'Penilaian', 'Riwayat'] : []);
+    const line = (r, n) => [n + 1, r.p.nama, r.p.jabatan || ''].concat(multi ? [r.site.name] : showA ? [r.p.area ? (PROJ.short || 'KTA - TRA') + ' ' + r.p.area : ''] : []).concat([r.p.kontrak || '', r.p.masuk ? fmt(r.p.masuk) : '', fmt(r.akhir), r.d]).concat(privOk() ? [r.ke, r.nPen || 0, r.stop ? 'Tidak diperpanjang' : r.pen ? 'Sudah dinilai' + (r.pen.nilai ? ' (' + r.pen.nilai + ')' : '') : 'Belum', r.hist.map((x) => `ke-${x.ke} ${x.hasil}${x.nilai ? ' (' + x.nilai + ')' : ''}`).join('; ')] : []);
     const rek = [['Rekap Habis Kontrak · ' + (PROJ.name || '') + ' · ' + (ui.kyr === 'next' ? '12 bulan ke depan' : ui.kyr)], [], ['Bulan', 'Jumlah', 'Nama']];
     M.forEach((o) => { const L = R.filter((r) => ym(r.akhir) === o.k); rek.push([mLabel(o.k), L.length, L.map((r) => r.p.nama).join(', ')]); });
     const lw = R.filter((r) => r.d <= 0 && !r.stop); rek.push([], ['Sudah lewat, belum diproses', lw.length, lw.map((r) => r.p.nama).join(', ')]);
