@@ -3646,8 +3646,8 @@ function mppSync(S) {
     // karyawan baru dari pelamar Diterima: Tanggal Masuk otomatis = tanggal On Site pelamar (bila sudah diisi)
     const cn = (p.cands || []).find((c) => c && mpScore(mpNorm(p.nama), mpNorm(c.name)) && Array.isArray(c.dates) && c.dates[6]);
     const onsite = cn ? cn.dates[6] : null;
-    if (a) { const r = { ...a, nama: p.nama, jabatan: a.jabatan || p.jabatan }; if (!r.masuk && onsite) r.masuk = onsite; if (!r.dept && p.section && r.dariMpp) r.dept = p.section; return r; }
-    return { nama: p.nama, jabatan: p.jabatan, dept: p.section || null, level: null, kontrak: null, akhir: null, poh: null, masuk: onsite, jk: null, kategori: null, site: null, dariMpp: true };
+    if (a) { const r = { ...a, nama: p.nama, jabatan: a.jabatan || p.jabatan }; if (p.area) r.area = p.area; if (!r.masuk && onsite) r.masuk = onsite; if (!r.dept && p.section && r.dariMpp) r.dept = p.section; return r; }
+    return { nama: p.nama, jabatan: p.jabatan, ...(p.area ? { area: p.area } : {}), dept: p.section || null, level: null, kontrak: null, akhir: null, poh: null, masuk: onsite, jk: null, kategori: null, site: null, dariMpp: true };
   });
   const same = out.length === src.length && out.every((x, k) => JSON.stringify(x) === JSON.stringify(src[k]));
   if (!same) S.aktif = out;
@@ -4822,7 +4822,7 @@ try { const f = sessionStorage.getItem('mp5-flash'); if (f) { sessionStorage.rem
 <script>window.KTA_SYSTEM_LINKS = { repo: 'matthewyoga2014-design/kmb-purchasing-logistik', path: 'manpower-kmb/index.html', supabase: 'https://supabase.com/dashboard/project/yoviojbfyvgpllxisjvy', script: 'https://script.google.com/d/1Wvtoe-H4gmyVkA-UDI2g0A19dLa1EjKvMjLmtTl7ktsGJ-zDGymcb-Fx/edit', drive: 'https://drive.google.com/drive/folders/11RTwJfP21J8Yna8_jQg_CeqCATwi5UcG' };</script>
 <script src="../kta-ops.js?v=20261123k"></script>
 <script src="../kta-approval.js?v=20261205a"></script>
-<script src="../print-pilih.js?v=20261123s"></script><script src="../mp-kontrak.js?v=20261205b"></script>
+<script src="../print-pilih.js?v=20261123s"></script><script src="../mp-kontrak.js?v=20261206a"></script>
 <script>/* Pilihan Print: sheet ini / keseluruhan */
 (function () {
   if (!window.PrintPilih) return;

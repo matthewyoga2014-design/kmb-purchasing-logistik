@@ -33,6 +33,7 @@
     let list;
     if (PROJ.sites && typeof siteRows === 'function') list = siteRows('aktif');
     else list = (DATA.aktif || []).map((p, i) => ({ p, i, site: { id: WEB_ID, name: (PROJ.short || PROJ.name || '') } }));
+    if (hasArea() && ui.afl !== 'all') list = list.filter((r) => areaOk(r.p.area));
     return list.map((r) => {
       const akhir = isoD(r.p.akhir) ? r.p.akhir : null;
       const pv = privOk() ? (P().row(r.site.id, r.p.nama) || {}) : null;
@@ -77,6 +78,39 @@
     };
   }
 
+  // ---------- filter Lokasi Kerja (KTA-TRA: Hauling / Mining dalam satu data) ----------
+  const hasArea = () => !MULTI && (DATA.positions || []).some((p) => p.area);
+  try { ui.afl = sessionStorage.getItem('kt-afl') || 'all'; } catch (e) { ui.afl = 'all'; }
+  const areaOk = (a) => ui.afl === 'all' || String(a || '') === ui.afl;
+  function areaBar(kind) {
+    if (!hasArea()) return '';
+    const L = (kind === 'out' ? DATA.keluar : DATA.aktif) || [];
+    const n = (a) => L.filter((x) => x.area === a).length, none = L.filter((x) => !x.area).length;
+    const chip = (id, label, c, cls) => `<button type="button" class="kt-js${ui.afl === id ? ' on' : ''}${cls ? ' ' + cls : ''}" data-afl="${id}">${label} <small>${c}</small></button>`;
+    return `<div class="kt-jsbar"><span class="small">Lokasi kerja:</span>${chip('all', 'Semua', L.length)}${chip('Hauling', 'Hauling', n('Hauling'), 'ah')}${chip('Mining', 'Mining', n('Mining'), 'am')}${none ? `<span class="small">· ${none} belum ada lokasi</span>` : ''}</div>`;
+  }
+  if (!MULTI) {
+    const _pk2 = pageKaryawan;
+    pageKaryawan = function () {
+      const out = _pk2.apply(this, arguments);
+      return hasArea() ? out.replace('<div class="card"><div class="toolbar">', '<div class="card">' + areaBar(ui.kt === 'out' ? 'out' : 'aktif') + '<div class="toolbar">') : out;
+    };
+  }
+  function areaHide() {
+    if (MULTI || ui.page !== 'karyawan' || ui.afl === 'all' || !hasArea()) return;
+    const t = document.querySelector('#view table.mpp'); if (!t || !t.tBodies[0]) return;
+    const H = Array.from(t.tHead ? t.tHead.rows[0].cells : []).map((th) => (th.dataset.mpl || th.textContent).trim().toLowerCase());
+    const col = H.indexOf('lokasi kerja');
+    Array.from(t.tBodies[0].rows).forEach((tr) => {
+      if (tr.querySelector('td.empty')) return;
+      const b = tr.querySelector('[data-emp]');
+      let a = null;
+      if (b) { const [k, i] = b.dataset.emp.split(':'); const x = (k === 'out' ? DATA.keluar : DATA.aktif)[+i]; a = x ? x.area : null; }
+      else if (col >= 0 && tr.cells[col]) a = tr.cells[col].textContent.trim();
+      if (!areaOk(a)) tr.hidden = true;
+    });
+  }
+
   // ---------- halaman ----------
   function pageKontrak() {
     const R = rows(), cur = ym(NOW()), [y0, m0] = NOW().split('-').map(Number), nxt = ymOf(...addM(y0, m0, 1));
@@ -111,7 +145,7 @@
       : '<div class="empty">Tidak ada karyawan di daftar ini.</div>';
     return `<div class="ph"><div><div class="eyebrow">Database</div><h1>Kontrak & Penilaian</h1><p>Pengingat habis kontrak per bulan dari kolom Akhir Kontrak di MP Aktif${multi ? (ui.jsf && ui.jsf !== 'all' ? ' · jobsite ' + h((PROJ.sites.find((x) => x.id === ui.jsf) || {}).name || '') : ' · semua jobsite') : ''}. Klik bulan untuk melihat siapa saja yang habis kontrak.</p></div>
       ${(typeof IS_OWNER !== 'undefined' && IS_OWNER) || (typeof DL !== 'undefined' && DL) ? '<div class="acts"><button type="button" class="btn btn-g" id="ktXlsx">Download Excel</button></div>' : ''}</div>
-      ${jsfBar('aktif')}
+      ${jsfBar('aktif')}${ui.page === 'kontrak' ? areaBar('aktif') : ''}
       <div class="kt-sum">
         <button type="button" class="kt-c crit${ui.ksel === 'lewat' ? ' on' : ''}" data-ksel="lewat"><b>${lewat.length}</b><span>Sudah lewat, belum diproses</span></button>
         <button type="button" class="kt-c warn${ui.ksel === 'd30' ? ' on' : ''}" data-ksel="d30"><b>${d30.length}</b><span>Habis ≤ 30 hari</span></button>
@@ -142,6 +176,7 @@
   const _render = render;
   render = function () {
     const r = _render.apply(this, arguments);
+    try { areaHide(); } catch (e) {}
     if (ui.page === 'kontrak' && privOk()) { const s = P().state(); if (s.loading) { clearTimeout(render._kt); render._kt = setTimeout(() => { if (ui.page === 'kontrak') render(); }, 700); } }
     return r;
   };
@@ -265,6 +300,7 @@
   // ---------- klik ----------
   document.addEventListener('click', (e) => {
     const t = e.target;
+    const af = t.closest('[data-afl]'); if (af) { e.preventDefault(); e.stopPropagation(); ui.afl = af.dataset.afl; try { sessionStorage.setItem('kt-afl', ui.afl); } catch (er) {} render(); return; }
     const js = t.closest('[data-jsf]'); if (js && MULTI) { e.preventDefault(); e.stopPropagation(); ui.jsf = js.dataset.jsf; try { sessionStorage.setItem('kt-jsf', ui.jsf); } catch (er) {} render(); return; }
     const gk = t.closest('[data-kgo]'); if (gk) { ui.ksel = gk.dataset.kgo; go('kontrak'); return; }
     if (ui.page !== 'kontrak' && !t.closest('#modal')) return;
@@ -285,6 +321,7 @@
   document.head.insertAdjacentHTML('beforeend', `<style id="kt-css">
   .kt-jsbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0 0 12px}
   .kt-js{border:1px solid var(--line,#e8e8ea);background:#fff;border-radius:999px;padding:5px 12px;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}
+  .kt-js.ah:not(.on){background:#FEF3C7;color:#92400E;border-color:#FCD34D}.kt-js.am:not(.on){background:#DBEAFE;color:#1E40AF;border-color:#93C5FD}
   .kt-js small{font-weight:600;opacity:.75;margin-left:2px}.kt-js.on{background:var(--primary,#dc3737)!important;border-color:var(--primary,#dc3737)!important;color:#fff!important}
   .kt-sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 14px}
   .kt-c{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:1px solid var(--line,#e8e8ea);background:#fff;border-radius:16px;padding:14px 16px;cursor:pointer;font:inherit;color:inherit}
