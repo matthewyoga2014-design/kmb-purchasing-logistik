@@ -607,6 +607,7 @@ nav.tabs button[aria-selected="true"] .count{background:var(--accent);color:#fff
 .acc .grow{flex:1;min-width:0;overflow-wrap:anywhere}
 .linkish{background:none;border:0;padding:0;color:var(--accent);font-weight:700;cursor:pointer;font-size:13px;text-align:left}
 body.mu-settab #fbar,body.mu-settab #banner{display:none!important}
+#muPopHead th.mu-srt,#muPopHead th[data-l]{cursor:pointer;user-select:none}.mu-srt-i{font-style:normal;font-size:9px;margin-left:4px;color:#B9B4D0}.mu-srt-i.on{color:var(--accent,#DC2626)}#muPopHead th:hover .mu-srt-i{color:var(--ink,#1C1A33)}
 .mu-set{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
 @media(max-width:900px){.mu-set{grid-template-columns:1fr}}
 .mu-sc{padding:18px 20px;display:flex;flex-direction:column;gap:10px}
@@ -4217,6 +4218,33 @@ function muKondFilter(base){
 }
 /* Filter per kolom di kepala tabel Detail Unit (seperti filter Excel). */
 /* Kolom Populasi Unit: nama & isian sama dengan tabel unit Rencana kirim (+ Jenis unit, Project, Aksi) */
+/* Urutan Populasi Unit:
+   bawaan  = per jenis unit, lalu ANGKA nomor lambung (awalan huruf diabaikan: DT 372, SUM-373, DT 374 …);
+             nomor sementara / belum ada angka ditaruh paling bawah.
+   klik judul kolom = urut per kolom itu (klik lagi = dibalik), diingat di browser ini. */
+const MU_POPSORT_NO=new Set(["No","Catatan","Aksi"]);
+let MU_POPSORT=(()=>{ try{ return JSON.parse(localStorage.getItem("mu_pop_sort")||"null")||{c:"",d:1}; }catch(e){ return {c:"",d:1}; } })();
+function muKodeKey(u){ const k=String(u.kode||""), nums=(k.match(/\d+/g)||[]).map(Number); return {tmp:!!u.kodeSementara||!nums.length,nums,txt:k.toLowerCase()}; }
+function muKodeCmp(a,b){ const x=muKodeKey(a), y=muKodeKey(b); if(x.tmp!==y.tmp) return x.tmp?1:-1;
+  if(x.tmp) return x.txt.localeCompare(y.txt,"id",{numeric:true});
+  for(let i=0;i<Math.max(x.nums.length,y.nums.length);i++){ const d=(x.nums[i]??-1)-(y.nums[i]??-1); if(d) return d; }
+  return x.txt.localeCompare(y.txt,"id",{numeric:true}); }
+function muPopVal(u,l){ const k=S.kirim.find(x=>x.id===u.kirimId)||{};
+  if(l==="Jenis unit") return String(u.tipe||"").toLowerCase(); if(l==="Project") return String(projKode(u.projectId)||"").toLowerCase();
+  if(l==="Actual") return String(u.tglTiba||""); if(l==="HM") return Number(u.hm)||0;
+  if(l==="Status") return String(u.status||"").toLowerCase(); if(l==="Posisi") return String(u.lokasi||"").toLowerCase();
+  if(l==="Kondisi") return String(muKond(u)||"").toLowerCase();
+  const v=muUnitVal(u,k,l); return v==="–"||v==="-"?"":String(v).toLowerCase(); }
+function muPopCmp(a,b){ const {c,d}=MU_POPSORT;
+  if(c&&c!=="No. lambung"&&!MU_POPSORT_NO.has(c)){ const x=muPopVal(a,c), y=muPopVal(b,c);
+    const ex=x===""||x===0&&c!=="HM", ey=y===""||y===0&&c!=="HM"; if(ex!==ey) return ex?1:-1; // kosong selalu di bawah
+    const r=typeof x==="number"?x-y:String(x).localeCompare(String(y),"id",{numeric:true}); if(r) return r*d; return muKodeCmp(a,b); }
+  if(c==="No. lambung"){ const ta=muKodeKey(a).tmp, tb=muKodeKey(b).tmp; if(ta!==tb) return ta?1:-1; return muKodeCmp(a,b)*d; } // nomor sementara tetap paling bawah
+  return String(a.tipe||"").localeCompare(String(b.tipe||""),"id")||muKodeCmp(a,b); }
+document.addEventListener("click",e=>{ const th=e.target.closest("#muPopHead th"); if(!th||e.target.closest(".mu-col-grip,[data-colgrip]")) return;
+  const l=th.dataset.colL||th.dataset.l; if(!l||MU_POPSORT_NO.has(l)) return;
+  MU_POPSORT=MU_POPSORT.c===l?(MU_POPSORT.d===1?{c:l,d:-1}:{c:"",d:1}):{c:l,d:1};
+  try{ localStorage.setItem("mu_pop_sort",JSON.stringify(MU_POPSORT)); }catch(x){} render(); });
 const MU_POPCOLS=["No","No. lambung","Jenis unit","Vendor","Merek","Project","Posisi","Status","Kondisi","HM","Actual","Catatan","Tgl kirim","ETD","ETA","Kepemilikan","Kirim berikutnya","Via","Kategori","PIC","Model / tipe","Tahun","Serial Number","Engine Model","Serial Number Engine","Aksi"];
 function muColFilter(base,colOk,nv){
   const row=$("#muColFilter"); if(!row) return;
@@ -4257,7 +4285,7 @@ function renderUnit(){
       &&(!F.kode||String(u.kode||"").toLowerCase().includes(F.kode.toLowerCase())); };
   muColFilter(base,colOk,nv);
   const all=base.filter(u=>colOk(u,"jenis")&&(!q||[u.kode,u.tipe,u.lokasi,u.catatan,u.status,projKode(u.projectId),muDetails(u).vendor,muDetails(u).merk,muDetails(u).kondisi].join(" ").toLowerCase().includes(q)));
-  const rows=all.slice().sort((a,b)=>String(a.tipe||"").localeCompare(String(b.tipe||""),"id")||String(a.kode||"").localeCompare(String(b.kode||""),"id",{numeric:true}));
+  const rows=all.slice().sort(muPopCmp);
   const kinds=new Map();
   rows.forEach(u=>{const key=MU_TYPE_KEY(u.tipe);if(!kinds.has(key))kinds.set(key,{name:String(u.tipe||"Jenis belum diisi").trim(),key,units:[]});kinds.get(key).units.push(u);});
   const groups=[...kinds.values()].sort((a,b)=>a.name.localeCompare(b.name,"id",{numeric:true}));
@@ -4280,7 +4308,7 @@ function renderUnit(){
   $("#muPopDetailTitle").textContent=selected==="all"?"Seluruh unit di lokasi":(kinds.get(selected)||{}).name||"Unit";
   $("#muPopDetailSub").textContent=selected==="all"?`${summaryTotal} unit · ${groups.length} jenis. Klik salah satu jenis untuk melihat unitnya.`:`${detailRows.length} unit · rincian nomor lambung, status dan lokasi.`;
   $("#muPopReset").hidden=selected==="all";
-  { const hd=$("#muPopHead"), hh=MU_POPCOLS.map(l=>`<th${l==="HM"?' class="n"':l==="Aksi"?' class="mu-mpp-actions"':""}>${esc(l)}</th>`).join(""); if(hd&&hd.dataset.h!==hh){ hd.dataset.h=hh; hd.innerHTML=hh; } }
+  { const hd=$("#muPopHead"), hh=MU_POPCOLS.map(l=>{ const can=!MU_POPSORT_NO.has(l), on=MU_POPSORT.c===l; return `<th data-l="${esc(l)}"${l==="HM"?' class="n"':l==="Aksi"?' class="mu-mpp-actions"':can?' class="mu-srt"':""}${can?` title="Klik untuk mengurutkan${on?(MU_POPSORT.d===1?" (sekarang A→Z / kecil→besar)":" (sekarang Z→A / besar→kecil)"):""}"`:""}>${esc(l)}${can?`<i class="mu-srt-i${on?" on":""}">${on?(MU_POPSORT.d===1?"▲":"▼"):"↕"}</i>`:""}</th>`; }).join(""); if(hd&&hd.dataset.h!==hh){ hd.dataset.h=hh; hd.innerHTML=hh; } }
   $("#tUnit").innerHTML=detailRows.length?detailRows.map((u,i)=>{
     const mob=S.mobs.find(m=>(m.unitId===u.id||m.unitKode===u.kode)&&isAktif(m));
     const m=muDetails(u),catatan=String(m.catatan||"").trim();
@@ -5407,7 +5435,7 @@ function buildStyledExcel(P,ps){
   { const PP=muColPrefs().pop, PH=muColHidden("pop",MU_POPCOLS,PP), PV=muColDesired(MU_POPCOLS,PP).filter(l=>l!=="Aksi"&&!PH.has(l));
     const PW={"No":6,"No. lambung":17,"Jenis unit":22,"Vendor":14,"Merek":14,"Project":20,"Posisi":18,"Status":16,"Kondisi":20,"HM":9,"Actual":13,"Catatan":40};
     const N=Math.max(7,PV.length), sh=B.sheet("Populasi Unit",{cols:Array.from({length:N},(x,i)=>PW[PV[i]]||(PV[i]?14:10))}); let r=head(sh,N,"Populasi Unit","Unit yang sudah tiba / di lokasi");
-    const rows=S.units.filter(u=>arrived(u)&&pset.has(u.projectId)).sort((a,b)=>String(a.tipe||"").localeCompare(String(b.tipe||""),"id")||String(a.kode||"").localeCompare(String(b.kode||""),"id",{numeric:true}));
+    const rows=S.units.filter(u=>arrived(u)&&pset.has(u.projectId)).sort(muPopCmp);
     const kinds=new Map(); rows.forEach(u=>{ const key=MU_TYPE_KEY(u.tipe); if(!kinds.has(key)) kinds.set(key,{name:String(u.tipe||"Jenis belum diisi").trim(),n:0}); kinds.get(key).n++; });
     const groups=[...kinds.values()].sort((a,b)=>a.name.localeCompare(b.name,"id",{numeric:true}));
     section(sh,r++,N,"Rekap jenis unit",`${rows.length} unit · ${groups.length} jenis`);
