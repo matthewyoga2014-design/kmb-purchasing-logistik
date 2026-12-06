@@ -280,28 +280,40 @@
     if (/mek|mech/.test(s)) return 5;
     return 9.5;
   }
+  // Keterangan per jabatan (urut): Terisi (satu nama per baris) → posisi dengan pelamar aktif (pelamar aktif tebal, gagal dicoret)
+  //   → "Nx Jabatan - Sourcing kandidat" (vacant tanpa pelamar aktif; pelamar gagal tetap ditampilkan) → "Nx Jabatan - HOLD - rekrutmen ditunda"
   function rkRows(d) {
     const P = (d && Array.isArray(d.positions)) ? d.positions : [], m = new Map();
+    const ptkOf = (p) => (p.ptk ? (/^ptk/i.test(p.ptk) ? '' : 'PTK ') + p.ptk : '');
     P.forEach((p) => {
       const j = String(p.jabatan || '').trim() || '-';
-      const r = m.get(j) || { j, plan: 0, act: 0, filled: [], repl: [], ket: [], nOpen: 0 }; m.set(j, r);
+      const r = m.get(j) || { j, plan: 0, act: 0, filled: [], repl: [], pos: [], src: [], hold: [] }; m.set(j, r);
       r.plan++;
       const nm = String(p.nama || '').trim() || '-', vac = /^vacant$/i.test(nm);
       const hold = /^hold$/i.test(String(p.status || '').trim());
       const open = vac || /^(open|continue|hold)$/i.test(String(p.status || '').trim());   // vacant, atau masih terisi tapi posisi open/hold (mau diganti)
       if (!vac) r.act++;
       if (!vac) (open ? r.repl : r.filled).push(nm);
-      if (open) { r.nOpen++; r.ket.push({ lbl: vac ? 'Vacant' : nm + ' (diganti)', hold, ptk: p.ptk ? (/^ptk/i.test(p.ptk) ? '' : 'PTK ') + p.ptk : '', lines: (hold ? [{ k: 'hold', t: 'HOLD · rekrutmen ditunda' }] : []).concat(rkKet(p)) }); }
+      if (!open) return;
+      const cs = (Array.isArray(p.cands) ? p.cands : []).filter((c) => c && c.name);
+      const act = cs.filter(rkActive), fail = cs.filter((c) => !rkActive(c));
+      const lines = [...act, ...fail].map(rkLine);
+      if (vac && hold) { r.hold.push({ ptk: ptkOf(p), lines }); return; }
+      if (vac && !act.length && !String(p.ket || '').trim()) { r.src.push({ ptk: ptkOf(p), lines }); return; }
+      const lbl = vac ? (ptkOf(p) ? 'Vacant' : '') : nm + ' (diganti)' + (hold ? ' · HOLD' : '');
+      r.pos.push((lbl ? [{ k: 'lbl', t: lbl, ptk: ptkOf(p) }] : []).concat(hold && !vac ? [{ k: 'hold', t: 'HOLD - rekrutmen ditunda' }] : []).concat(act.length || fail.length ? lines : [{ k: 'plain', t: String(p.ket || '').trim() || 'Sourcing kandidat' }]));
     });
+    const ptks = (L) => [...new Set(L.map((x) => x.ptk).filter(Boolean))].join(', ');
     return [...m.values()].map((r, i) => ({ r, i, k: rkRank(r.j) })).sort((a, b) => a.k - b.k || a.i - b.i).map(({ r }) => {
       const vac = r.plan - r.act;
       // Nama: kalau ada vacant cukup "N Vacant" (+ nama yang akan diganti); yang sudah terisi pindah ke Keterangan
       const names = vac ? [{ t: vac + ' Vacant', red: true }].concat(r.repl.map((n) => ({ t: n, red: true })))
         : r.filled.map((n) => ({ t: n })).concat(r.repl.map((n) => ({ t: n, red: true })));
       const blocks = [];
-      if (vac && r.filled.length) blocks.push([{ k: 'terisi', t: r.filled.join(', ') }]);
-      const showLbl = r.nOpen > 1 || blocks.length;
-      r.ket.forEach((k) => blocks.push((showLbl || k.lbl !== 'Vacant' || k.hold ? [{ k: 'lbl', t: k.lbl, ptk: k.ptk }] : []).concat(k.lines)));
+      if (vac || r.repl.length) r.filled.forEach((n) => blocks.push([{ k: 'terisi', t: n }]));
+      r.pos.forEach((b) => blocks.push(b));
+      if (r.src.length) { const pk = ptks(r.src); blocks.push([{ k: 'plain', t: `${r.src.length}x ${r.j} - Sourcing kandidat${pk ? ' · ' + pk : ''}` }].concat(r.src.flatMap((x) => x.lines))); }
+      if (r.hold.length) { const pk = ptks(r.hold); blocks.push([{ k: 'hold', t: `${r.hold.length}x ${r.j} - HOLD - rekrutmen ditunda${pk ? ' · ' + pk : ''}` }].concat(r.hold.flatMap((x) => x.lines))); }
       return { j: r.j, plan: r.plan, act: r.act, vac, names, ket: blocks.length ? blocks : [[{ k: 'ok', t: 'Terpenuhi' }]] };
     });
   }
@@ -321,7 +333,7 @@
     let body = '';
     for (let i = 0; i < n; i++) {
       const r = R[i];
-      const nm = r ? r.names.map((x) => x.red ? `<span class="op">${E(x.t)}</span>` : `<span>${E(x.t)}</span>`).join(', ') : '';
+      const nm = r ? r.names.map((x) => x.red ? `<div class="op">${E(x.t)}</div>` : `<div>${E(x.t)}</div>`).join('') : '';
       const kt = r ? r.ket.map((b) => `<div class="kp">${b.map(rkHtmlLine).join('')}</div>`).join('') : '';
       body += `<tr><td class="c">${i + 1}</td><td>${r ? E(r.j) : ''}</td><td class="nm">${nm}</td><td class="c">${r ? r.plan : ''}</td><td class="c">${r ? r.act : ''}</td><td class="c">${r ? r.vac : 0}</td><td class="kt">${kt}</td></tr>`;
     }
@@ -506,7 +518,7 @@
         const lines = [];
         x.ket.forEach((b) => b.forEach((y, li) => lines.push({ k: y.k, t: y.k === 'terisi' ? 'Terisi: ' + y.t : y.k === 'lbl' ? y.t + (y.ptk ? ' · ' + y.ptk : '') : y.t, top: li === 0 })));
         const hs = lines.map((l) => Math.max(15, wrapN(l.t, l.k === 'lbl' ? 50 : l.k === 'act' || l.k === 'ok' || l.k === 'terisi' ? 42 : 46) * LH + 3));
-        const nameTxt = x.names.map((q) => q.t).join(', '), red = x.names.length && x.names.every((q) => q.red);
+        const nameTxt = x.names.map((q) => q.t).join('\n'), red = x.names.length && x.names.every((q) => q.red);
         const need = Math.max(wrapN(nameTxt, 27), wrapN(x.j, 17)) * 14 + 6, tot = hs.reduce((a, h) => a + h, 0);
         if (tot < need) hs[hs.length - 1] += need - tot;
         const r0 = r;
