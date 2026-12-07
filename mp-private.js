@@ -7,7 +7,17 @@
   if (typeof WEB === 'undefined' || typeof pageKaryawan === 'undefined' || typeof MP_COLS === 'undefined') return;
   const T = 'kta_mp_private';
   const PV = { rows: {}, sig: '', loading: false, err: null, pending: null };
-  const ok = () => !!(WEB.sb && WEB.user && !SHARE_KEY && (WEB.role === 'owner' || WEB.role === 'editor'));
+  // Editor lewat link: boleh bila link sudah diklaim email yang terdaftar sebagai Editor (dicek di server: mp_priv_guest_holder)
+  const GUEST = () => !!(typeof SHARE_KEY !== 'undefined' && SHARE_KEY && typeof GUEST_ROLE !== 'undefined' && GUEST_ROLE === 'editor');
+  const GH = { v: undefined, busy: false };
+  function guestCheck() {
+    if (!GUEST() || GH.v !== undefined || GH.busy || !WEB.sb) return;
+    GH.busy = true;
+    WEB.sb.rpc('mp_priv_guest_holder', { p_token: SHARE_KEY, p_site: WEB_ID }).then((r) => { GH.busy = false; GH.v = (r && !r.error && r.data) || null; if (GH.v) render(); }, () => { GH.busy = false; GH.v = null; });
+  }
+  const ok = () => !!(WEB.sb && ((WEB.user && !SHARE_KEY && (WEB.role === 'owner' || WEB.role === 'editor')) || (GUEST() && GH.v)));
+  const who = () => (WEB.user && !SHARE_KEY ? WEB.user.email : GH.v || 'Editor link');
+  window.KMBWho = who;
   const siteIds = () => PROJ.sites ? PROJ.sites.map((s) => s.id) : [WEB_ID];
   const key = (n) => normName(n);
   const isoD = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
@@ -58,14 +68,16 @@
     return null;
   }
   async function load() {
-    const sig = ok() ? `${WEB.user.email}|${WEB.role}|${siteIds().join(',')}` : '';
+    guestCheck();
+    const sig = ok() ? `${who()}|${WEB.role}|${siteIds().join(',')}` : '';
     if (sig === PV.sig || PV.loading) return;
     PV.sig = sig; PV.rows = {}; PV.err = null;
     if (!sig) return;
     PV.loading = true;
     try {
       for (let from = 0; from < 20000; from += 1000) {
-        const r = await WEB.sb.from(T).select('site_id,pkey,data').in('site_id', siteIds()).range(from, from + 999);
+        const gq = GUEST() ? WEB.sb.rpc('mp_priv_guest_read', { p_token: SHARE_KEY, p_sites: siteIds() }) : null;
+        const r = gq ? await (typeof gq.range === 'function' ? gq.range(from, from + 999) : gq) : await WEB.sb.from(T).select('site_id,pkey,data').in('site_id', siteIds()).range(from, from + 999);
         if (r.error) throw r.error;
         r.data.forEach((x) => { (PV.rows[x.site_id] = PV.rows[x.site_id] || {})[x.pkey] = x.data || {}; });
         if (r.data.length < 1000) break;
@@ -76,7 +88,8 @@
   }
   async function upsertRows(rows) {
     for (let i = 0; i < rows.length; i += 300) {
-      const r = await WEB.sb.from(T).upsert(rows.slice(i, i + 300), { onConflict: 'site_id,pkey' });
+      const part = rows.slice(i, i + 300);
+      const r = GUEST() ? await WEB.sb.rpc('mp_priv_guest_upsert', { p_token: SHARE_KEY, p_rows: part.map((x) => ({ site_id: x.site_id, pkey: x.pkey, data: x.data })) }) : await WEB.sb.from(T).upsert(part, { onConflict: 'site_id,pkey' });
       if (r.error) throw r.error;
     }
     rows.forEach((x) => { (PV.rows[x.site_id] = PV.rows[x.site_id] || {})[x.pkey] = x.data; });
@@ -183,7 +196,7 @@
       if (!ok()) { toast('Data pribadi dari Excel tidak disimpan: masuk dengan akun Pemilik/Editor untuk menyimpannya.', true); return r; }
       if (!PV.rows[p.site] && PV.loading) await new Promise((res) => setTimeout(res, 1500));
       const now = new Date().toISOString();
-      const rows = list.map(([k, o]) => ({ site_id: p.site, pkey: k, data: { ...((PV.rows[p.site] || {})[k] || {}), ...o.data, _nama: o.nama }, updated_at: now, updated_by: WEB.user.email }));
+      const rows = list.map(([k, o]) => ({ site_id: p.site, pkey: k, data: { ...((PV.rows[p.site] || {})[k] || {}), ...o.data, _nama: o.nama }, updated_at: now, updated_by: who() }));
       try { await upsertRows(rows); if (window.KTALog) KTALog.log(`Simpan data pribadi ${rows.length} karyawan dari Excel`, []); toast(`Data disinkronkan dari Excel. Data lengkap ${rows.length} karyawan tersimpan (khusus Pemilik & Editor).`); render(); }
       catch (e) { toast('Data operasional tersimpan, tetapi data pribadi gagal disimpan: ' + ((e && e.message) || 'periksa koneksi'), true); }
     }
@@ -222,9 +235,9 @@
     data._nama = newName;
     const latest = (PV.rows[site] || {})[key(oldName || newName)] || (PV.rows[site] || {})[key(newName)];
     if (latest && Array.isArray(latest.files) && latest.files.length) data.files = latest.files;
-    await upsertRows([{ site_id: site, pkey: key(newName), data, updated_at: new Date().toISOString(), updated_by: WEB.user.email }]);
+    await upsertRows([{ site_id: site, pkey: key(newName), data, updated_at: new Date().toISOString(), updated_by: who() }]);
     if (renamed) {
-      const r = await WEB.sb.from(T).delete().eq('site_id', site).eq('pkey', key(oldName));
+      const r = GUEST() ? await WEB.sb.rpc('mp_priv_guest_delete', { p_token: SHARE_KEY, p_site: site, p_pkey: key(oldName) }) : await WEB.sb.from(T).delete().eq('site_id', site).eq('pkey', key(oldName));
       if (!r.error && PV.rows[site]) delete PV.rows[site][key(oldName)];
     }
     if (window.KTALog) KTALog.log(`Ubah data pribadi ${newName}`, (renamed ? [`Nama: ${oldName} → ${newName}`] : []).concat(changed.length ? ['Kolom diubah: ' + changed.join(', ')] : []));
@@ -276,7 +289,7 @@
       if (!confirm(`Hapus berkas "${f.name}"? Berkas ikut terhapus dari Google Drive saat sinkron berikutnya.`)) return;
       try {
         await saveFiles(site, nama, (row.files || []).filter((x) => x.id !== f.id));
-        await WEB.sb.storage.from(WEB_BUCKET).remove([f.id]);
+        if (!GUEST()) { try { await WEB.sb.storage.from(WEB_BUCKET).remove([f.id]); } catch (er) {} }
         if (window.KTALog) KTALog.log(`Hapus berkas karyawan ${nama}`, [`${f.kind}: ${f.name}`]);
         toast('Berkas dihapus.'); mountFiles(site, nama);
       } catch (err) { toast('Gagal menghapus berkas: ' + ((err && err.message) || 'periksa koneksi'), true); }
@@ -315,7 +328,7 @@
   function closePicker() { const pk = document.getElementById('upPick'); if (pk && !pk.hidden) pk.hidden = true; }
   async function saveFiles(site, nama, files) {
     const cur = rowOf(site, nama) || {};
-    await upsertRows([{ site_id: site, pkey: key(nama), data: { ...cur, _nama: cur._nama || nama, files }, updated_at: new Date().toISOString(), updated_by: WEB.user.email }]);
+    await upsertRows([{ site_id: site, pkey: key(nama), data: { ...cur, _nama: cur._nama || nama, files }, updated_at: new Date().toISOString(), updated_by: who() }]);
   }
   async function uploadFiles(site, nama, list) {
     if (!ok()) { toast('Masuk dengan akun Pemilik/Editor untuk upload berkas.', true); return; }
@@ -336,7 +349,7 @@
         const base = name.replace(/(\.[^.]+)?$/, ''), ext = (name.match(/\.[^.]+$/) || [''])[0];
         while (used.has(name.toLowerCase())) name = `${base} (${n++})${ext}`;
         used.add(name.toLowerCase());
-        added.push({ id: r.id, name, kind, size: f.size, mime: f.type || '', at: new Date().toISOString(), by: WEB.user.email });
+        added.push({ id: r.id, name, kind, size: f.size, mime: f.type || '', at: new Date().toISOString(), by: who() });
         done++;
       } catch (err) { fail++; toast(`Gagal upload ${f.name}: ${err.code === 'too_large' ? 'file terlalu besar' : (err.message || 'periksa koneksi')}`, true); }
       show();
@@ -449,7 +462,7 @@
     const s0 = siteOf({ nama }) || site || WEB_ID;
     const cur = JSON.parse(JSON.stringify(rowOf(s0, nama) || {}));
     const data = fn(cur) || cur; data._nama = data._nama || nama;
-    await upsertRows([{ site_id: s0, pkey: key(nama), data, updated_at: new Date().toISOString(), updated_by: WEB.user.email }]);
+    await upsertRows([{ site_id: s0, pkey: key(nama), data, updated_at: new Date().toISOString(), updated_by: who() }]);
     return data;
   };
   window.KMBPriv.reload = () => { PV.sig = ''; return load(); };

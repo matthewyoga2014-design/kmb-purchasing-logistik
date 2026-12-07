@@ -215,11 +215,11 @@
     if (!file) return null;
     if (file.size > 20 * 1024 * 1024) throw new Error('File lebih dari 20 MB');
     const up = await WEB_ASSETS.upload(file);
-    const meta = { id: up.id, name: `Penilaian Kinerja - Kontrak ke-${ke} - ${file.name}`, kind: 'Penilaian Kinerja', size: file.size, mime: file.type || '', at: new Date().toISOString(), by: WEB.user.email };
+    const meta = { id: up.id, name: `Penilaian Kinerja - Kontrak ke-${ke} - ${file.name}`, kind: 'Penilaian Kinerja', size: file.size, mime: file.type || '', at: new Date().toISOString(), by: (window.KMBWho ? KMBWho() : (WEB.user && WEB.user.email) || 'Editor link') };
     return meta;
   }
   async function openProses(sid, i) {
-    if (!canAct()) { toast('Hanya Pemilik & Editor yang login yang bisa memproses kontrak.', true); return; }
+    if (!canAct()) { toast('Hanya Pemilik & Editor (login atau link editor atas nama email terdaftar) yang bisa memproses kontrak.', true); return; }
     if (sid !== WEB_ID && typeof switchSite === 'function') { await switchSite(sid); }
     const r = findRow(sid, i);
     if (!r) { toast('Data karyawan tidak ditemukan. Muat ulang halaman.', true); return; }
@@ -251,9 +251,9 @@
         if (FORM && FORM.uploading) return fail('Tunggu upload file selesai.');
         const up = FORM && FORM.files && FORM.files.pen;
         const isNew = up && up.id && !(r.pen && r.pen.file && r.pen.file.id === up.id);
-        const meta = isNew ? { id: up.id, name: `Penilaian Kinerja - Kontrak ke-${r.ke} - ${up.name || 'berkas'}`, kind: 'Penilaian Kinerja', mime: up.type || '', at: new Date().toISOString(), by: WEB.user.email } : null;
+        const meta = isNew ? { id: up.id, name: `Penilaian Kinerja - Kontrak ke-${r.ke} - ${up.name || 'berkas'}`, kind: 'Penilaian Kinerja', mime: up.type || '', at: new Date().toISOString(), by: (window.KMBWho ? KMBWho() : (WEB.user && WEB.user.email) || 'Editor link') } : null;
         const penFile = meta || (up && up.id ? (r.pen && r.pen.file) : null) || null;
-        const entry = { ke: r.ke, mulai: (r.pv && r.pv.kontrakMulai) || r.p.masuk || null, akhir: r.akhir, hasil: v.hasil, nilai: v.nilai || null, catatan: v.catatan || null, file: penFile, at: new Date().toISOString(), by: WEB.user.email };
+        const entry = { ke: r.ke, mulai: (r.pv && r.pv.kontrakMulai) || r.p.masuk || null, akhir: r.akhir, hasil: v.hasil, nilai: v.nilai || null, catatan: v.catatan || null, file: penFile, at: new Date().toISOString(), by: (window.KMBWho ? KMBWho() : (WEB.user && WEB.user.email) || 'Editor link') };
         try {
           await P().patch(r.site.id, r.p.nama, (d) => {
             d.kontrak = (Array.isArray(d.kontrak) ? d.kontrak : []).concat([entry]);
