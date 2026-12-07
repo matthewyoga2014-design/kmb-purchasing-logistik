@@ -147,7 +147,7 @@
         <td class="nw"><span class="acts"><button type="button" class="ab" data-kact="riwayat|${r.site.id}|${r.i}">${privOk() ? 'RIWAYAT' : 'DETAIL'}</button>${canAct() && r.akhir ? `<button type="button" class="ab kt-go" data-kact="proses|${r.site.id}|${r.i}">PROSES</button>` : ''}</span></td></tr>`).join('')}</tbody></table></div>`
       : '<div class="empty">Tidak ada karyawan di daftar ini.</div>';
     return `<div class="ph"><div><div class="eyebrow">Database</div><h1>Kontrak & Penilaian</h1><p>Pengingat habis kontrak per bulan dari kolom Akhir Kontrak di MP Aktif${multi ? (ui.jsf && ui.jsf !== 'all' ? ' · jobsite ' + h((PROJ.sites.find((x) => x.id === ui.jsf) || {}).name || '') : ' · semua jobsite') : ''}. Klik bulan untuk melihat siapa saja yang habis kontrak.</p></div>
-      ${(typeof IS_OWNER !== 'undefined' && IS_OWNER) || (typeof DL !== 'undefined' && DL) ? '<div class="acts"><button type="button" class="btn btn-g" id="ktXlsx">Download Excel</button></div>' : ''}</div>
+      <div class="acts"><details class="rkm" id="ktRk"><summary class="btn btn-g" title="Rekap habis kontrak per bulan (No, Nama, Jabatan, Akhir Kontrak)">Rekap Habis Kontrak <span aria-hidden="true">▾</span></summary><div class="rkm-p"><button type="button" data-ktr="print">Print / PDF</button><button type="button" data-ktr="xlsx">Download Excel</button></div></details>${(typeof IS_OWNER !== 'undefined' && IS_OWNER) || (typeof DL !== 'undefined' && DL) ? '<button type="button" class="btn btn-g" id="ktXlsx">Download Excel (lengkap)</button>' : ''}</div></div>
       ${jsfBar('aktif')}${ui.page === 'kontrak' ? areaBar('aktif') : ''}
       <div class="kt-sum">
         <button type="button" class="kt-c crit${ui.ksel === 'lewat' ? ' on' : ''}" data-ksel="lewat"><b>${lewat.length}</b><span>Sudah lewat, belum diproses</span></button>
@@ -303,6 +303,88 @@
     });
     XLSX.writeFile(wb, `Habis_Kontrak_${(PROJ.short || PROJ.name || 'Manpower').replace(/[^\w-]+/g, '_')}_${ui.kyr === 'next' ? NOW() : ui.kyr}.xlsx`);
   }
+
+  // ---------- Rekap habis kontrak: satu tabel per bulan (No, Nama, Jabatan, Akhir Kontrak) → Print/PDF & Excel ----------
+  const MS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  const dShort = (d) => `${+d.slice(8, 10)} ${MS[+d.slice(5, 7) - 1]} ${d.slice(0, 4)}`;
+  function rekData() {
+    const R = rows().filter((r) => r.akhir);
+    const jsCol = (MULTI && (!ui.jsf || ui.jsf === 'all')) || (hasArea() && (!ui.afl || ui.afl === 'all'));
+    const scope = MULTI ? (ui.jsf && ui.jsf !== 'all' ? (PROJ.sites.find((x) => x.id === ui.jsf) || {}).name || '' : 'Semua jobsite') : (PROJ.short || PROJ.name || '') + (hasArea() && ui.afl && ui.afl !== 'all' ? ' ' + ui.afl : '');
+    const groups = months().map((o) => ({ title: `${MN[o.m - 1]} ${o.y}`, L: R.filter((r) => ym(r.akhir) === o.k).sort((a, b) => a.akhir.localeCompare(b.akhir) || String(a.p.nama).localeCompare(String(b.p.nama))) })).filter((g) => g.L.length);
+    const jsOf = (r) => MULTI ? r.site.name : r.p.area ? (PROJ.short || 'KTA - TRA') + ' ' + r.p.area : '';
+    return { groups, jsCol, jsOf, scope, period: ui.kyr === 'next' ? '12 bulan ke depan' : 'Tahun ' + ui.kyr };
+  }
+  function rekPrint() {
+    const D = rekData();
+    if (!D.groups.length) { toast('Tidak ada karyawan habis kontrak di periode ini.', true); return; }
+    const tbl = (g) => `<div class="blk"><div class="mt">${h(g.title)}</div><table><colgroup><col style="width:9%"><col style="width:${D.jsCol ? 36 : 45}%">${D.jsCol ? '<col style="width:20%"><col style="width:17%">' : '<col style="width:24%">'}<col style="width:${D.jsCol ? 18 : 22}%"></colgroup>
+      <thead><tr><th>No</th><th>Nama</th><th>Jabatan</th>${D.jsCol ? '<th>Jobsite</th>' : ''}<th>Akhir Kontrak</th></tr></thead>
+      <tbody>${g.L.map((r, i) => `<tr><td class="c">${i + 1}</td><td>${h(r.p.nama)}</td><td>${h(r.p.jabatan || '')}</td>${D.jsCol ? `<td>${h(D.jsOf(r))}</td>` : ''}<td class="c">${dShort(r.akhir)}</td></tr>`).join('')}</tbody></table></div>`;
+    const html = `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Rekap Habis Kontrak ${h(D.scope)}</title><style>
+      @page{size:A4 portrait;margin:12mm}*{box-sizing:border-box}body{margin:0;font-family:Calibri,"Segoe UI",Arial,sans-serif;font-size:11pt;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      h1{font-size:14pt;margin:0 0 2px}.sub{font-size:9pt;color:#444;margin:0 0 12px}.blk{break-inside:avoid;margin:0 0 16px}.mt{font-size:11.5pt;margin:0 0 2px}
+      table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{border:1px solid #000;padding:2px 6px;vertical-align:middle}th{background:#D9D9D9;font-weight:400;text-align:center}td.c{text-align:center}
+    </style></head><body><h1>Rekap Habis Kontrak · ${h(D.scope)}</h1><p class="sub">${h(D.period)} · dicetak ${dShort(NOW())}</p>${D.groups.map(tbl).join('')}</body></html>`;
+    let fr = document.getElementById('ktPrintFr');
+    if (!fr) { fr = document.createElement('iframe'); fr.id = 'ktPrintFr'; fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden'; document.body.appendChild(fr); }
+    const w = fr.contentWindow; w.document.open(); w.document.write(html); w.document.close();
+    setTimeout(() => { try { w.focus(); w.print(); } catch (e) { const x = window.open('', '_blank'); if (x) { x.document.write(html); x.document.close(); x.print(); } } }, 300);
+  }
+  let zipP = null;
+  const loadZip = () => window.JSZip ? Promise.resolve(window.JSZip) : (zipP = zipP || new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js'; sc.onload = () => ok(window.JSZip); sc.onerror = () => { zipP = null; no(new Error('JSZip')); }; document.head.appendChild(sc); }));
+  async function rekXlsx() {
+    const D = rekData();
+    if (!D.groups.length) { toast('Tidak ada karyawan habis kontrak di periode ini.', true); return; }
+    let Z; try { Z = await loadZip(); } catch (e) { toast('Pembuat Excel belum termuat. Periksa koneksi lalu coba lagi.', true); return; }
+    const X = (v) => String(v == null ? '' : v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
+    const nc = D.jsCol ? 5 : 4, L = (c) => String.fromCharCode(64 + c), serial = (d) => Math.round(Date.parse(d + 'T00:00:00Z') / 864e5) + 25569;
+    // gaya: 1 judul, 2 catatan, 3 judul bulan, 4 header abu, 5 isi kiri, 6 isi tengah, 7 tanggal tengah
+    const rows = []; let r = 1;
+    const cs = (c, s, t) => `<c r="${L(c)}${r}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${X(t)}</t></is></c>`, cn = (c, s, v) => `<c r="${L(c)}${r}" s="${s}"><v>${v}</v></c>`;
+    rows.push(`<row r="${r}" ht="20" customHeight="1">${cs(1, 1, 'Rekap Habis Kontrak · ' + D.scope)}</row>`); r++;
+    rows.push(`<row r="${r}">${cs(1, 2, D.period + ' · dicetak ' + dShort(NOW()))}</row>`); r += 2;
+    D.groups.forEach((g) => {
+      rows.push(`<row r="${r}" ht="18" customHeight="1">${cs(1, 3, g.title)}</row>`); r++;
+      rows.push(`<row r="${r}" ht="18" customHeight="1">${['No', 'Nama', 'Jabatan'].concat(D.jsCol ? ['Jobsite'] : []).concat(['Akhir Kontrak']).map((x, i) => cs(i + 1, 4, x)).join('')}</row>`); r++;
+      g.L.forEach((x, i) => {
+        const cells = [cn(1, 6, i + 1), cs(2, 5, x.p.nama), cs(3, 5, x.p.jabatan || '')].concat(D.jsCol ? [cs(4, 5, D.jsOf(x))] : []).concat([cn(nc, 7, serial(x.akhir))]);
+        rows.push(`<row r="${r}" ht="17" customHeight="1">${cells.join('')}</row>`); r++;
+      });
+      r++;
+    });
+    const B = '<border><left style="thin"><color rgb="FF000000"/></left><right style="thin"><color rgb="FF000000"/></right><top style="thin"><color rgb="FF000000"/></top><bottom style="thin"><color rgb="FF000000"/></bottom><diagonal/></border>';
+    const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="d mmm yyyy"/></numFmts>
+<fonts count="4"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="14"/><name val="Calibri"/><family val="2"/></font><font><sz val="9"/><color rgb="FF444444"/><name val="Calibri"/><family val="2"/></font><font><sz val="12"/><name val="Calibri"/><family val="2"/></font></fonts>
+<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD9D9D9"/><bgColor indexed="64"/></patternFill></fill></fills>
+<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>${B}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="8"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+<xf numFmtId="0" fontId="3" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+<xf numFmtId="0" fontId="3" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center"/></xf>
+<xf numFmtId="0" fontId="3" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>
+<xf numFmtId="164" fontId="3" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf></cellXfs>
+<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+    const widths = D.jsCol ? [6, 32, 20, 22, 17] : [8, 34, 20, 20];
+    const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/>
+<cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rows.join('')}</sheetData>
+<pageMargins left="0.47" right="0.47" top="0.47" bottom="0.47" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/></worksheet>`;
+    const z = new Z();
+    z.file('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>');
+    z.file('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
+    z.file('xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Rekap Habis Kontrak" sheetId="1" r:id="rId1"/></sheets></workbook>');
+    z.file('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>');
+    z.file('xl/styles.xml', styles); z.file('xl/worksheets/sheet1.xml', sheet);
+    const blob = await z.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = `Rekap_Habis_Kontrak_${String(D.scope).replace(/[^\w-]+/g, '_')}_${ui.kyr === 'next' ? NOW() : ui.kyr}.xlsx`;
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  }
+  document.addEventListener('click', (e) => {
+    const m = document.getElementById('ktRk');
+    const b = e.target.closest && e.target.closest('[data-ktr]');
+    if (b) { e.preventDefault(); if (m) m.open = false; if (b.dataset.ktr === 'print') rekPrint(); else rekXlsx(); return; }
+    if (m && m.open && !(e.target.closest && e.target.closest('#ktRk'))) m.open = false;
+  });
 
   // ---------- klik ----------
   document.addEventListener('click', (e) => {
