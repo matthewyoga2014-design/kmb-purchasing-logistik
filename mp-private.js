@@ -453,6 +453,13 @@
     PCOLS.push(['pv_' + f[0], sub + f[1], (p) => esc(showV(f[0], (getP(p) || {})[f[0]])), true]);
     if (f[0] === 'tglLahir') PCOLS.push(['pv_umur', 'Umur', (p) => umur((getP(p) || {}).tglLahir), true]);
   });
+  // Berkas karyawan (termasuk Penilaian Kinerja dari Kontrak & Penilaian): klik → langsung dibuka dari Google Drive
+  const fShort = (f) => { const m = /Kontrak ke-(\d+)/.exec(f.name || ''); return f.kind === 'Penilaian Kinerja' ? 'Penilaian' + (m ? ' ke-' + m[1] : '') : (f.kind || 'Berkas'); };
+  PCOLS.unshift(['berkas', 'Berkas', (p) => {
+    const L = ((getP(p) || {}).files || []).slice().sort((a, b) => (b.kind === 'Penilaian Kinerja') - (a.kind === 'Penilaian Kinerja') || String(b.at || '').localeCompare(String(a.at || '')));
+    if (!L.length) return '<span class="small" style="color:var(--muted,#8E8E93)">–</span>';
+    return `<span class="pvfs">${L.slice(0, 3).map((f) => `<a class="fchip2 pvf${f.kind === 'Penilaian Kinerja' ? ' pen' : ''}" href="/_blob/${esc(f.id)}" title="${esc(f.name)} · buka di Google Drive">${esc(fShort(f))}</a>`).join('')}${L.length > 3 ? `<span class="small">+${L.length - 3}</span>` : ''}</span>`;
+  }, true]);
   window.KMBPriv.pcols = PCOLS;
   // dipakai menu Kontrak & Penilaian (mp-kontrak.js): baca & ubah data pribadi satu karyawan
   window.KMBPriv.row = (site, nama) => (ok() ? getP({ nama }, site) : null);
@@ -557,7 +564,7 @@
   }, true);
 
   const css = document.createElement('style');
-  css.textContent = '.kfiles{display:flex;flex-direction:column;gap:6px;margin:4px 0 10px}.kfile{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border:1px solid var(--line,#e8e8ea);border-radius:10px;padding:6px 8px}.kfile .kk{font-size:11px;font-weight:800;color:var(--muted,#757579);min-width:96px}.kfile .fchip2{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.kfile .small{margin-left:auto}.kdrop{border:2px dashed #f3c4c4;border-radius:12px;background:#fefafa;padding:12px;margin-bottom:10px}.kdrop.over{border-color:var(--primary,#dc3737);background:#fceded}.kdrop .row2{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.kbar{height:7px;border-radius:4px;background:#efeff0;overflow:hidden;margin-top:4px}.kbar i{display:block;height:100%;background:linear-gradient(90deg,#e55353,#ef9696)}.ab.inb{color:var(--good,#15803d)}.ab.pvb{color:var(--primary-ink)}.lnk{background:none;border:0;padding:0;color:var(--accent,#d94e4e);font:inherit;text-decoration:underline;cursor:pointer}';
+  css.textContent = '.kfiles{display:flex;flex-direction:column;gap:6px;margin:4px 0 10px}.kfile{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border:1px solid var(--line,#e8e8ea);border-radius:10px;padding:6px 8px}.kfile .kk{font-size:11px;font-weight:800;color:var(--muted,#757579);min-width:96px}.kfile .fchip2{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.kfile .small{margin-left:auto}.kdrop{border:2px dashed #f3c4c4;border-radius:12px;background:#fefafa;padding:12px;margin-bottom:10px}.kdrop.over{border-color:var(--primary,#dc3737);background:#fceded}.kdrop .row2{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.kbar{height:7px;border-radius:4px;background:#efeff0;overflow:hidden;margin-top:4px}.kbar i{display:block;height:100%;background:linear-gradient(90deg,#e55353,#ef9696)}.ab.inb{color:var(--good,#15803d)}.ab.pvb{color:var(--primary-ink)}.pvfs{display:inline-flex;gap:4px;flex-wrap:wrap;align-items:center;max-width:260px}a.fchip2.pvf{font-size:11px;padding:2px 8px;white-space:nowrap}a.fchip2.pvf.pen{background:#DCFCE7;color:#15803D}.lnk{background:none;border:0;padding:0;color:var(--accent,#d94e4e);font:inherit;text-decoration:underline;cursor:pointer}';
   document.head.appendChild(css);
   if (WEB.ready) render();
 })();

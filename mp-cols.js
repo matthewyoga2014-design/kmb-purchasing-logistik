@@ -19,6 +19,8 @@
     const all = universe(), keys = all.map((c) => c[0]);
     const order = (PREFS.order || []).filter((k) => keys.includes(k));
     keys.forEach((k) => { if (!order.includes(k)) order.push(k); });
+    // kolom Berkas (baru) bawaannya tepat setelah Jabatan agar langsung terlihat
+    if (!(PREFS.order || []).includes('berkas') && order.includes('berkas')) { order.splice(order.indexOf('berkas'), 1); const j = order.indexOf('jabatan'); order.splice(j >= 0 ? j + 1 : order.length, 0, 'berkas'); }
     const hid = new Set(PREFS.order ? (PREFS.hidden || []).filter((k) => keys.includes(k)) : all.filter(defHidden).map((c) => c[0]));
     // kolom yang baru ada (belum pernah diatur) ikut aturan bawaan
     if (PREFS.order) all.forEach((c) => { if (!PREFS.order.includes(c[0]) && defHidden(c)) hid.add(c[0]); });
