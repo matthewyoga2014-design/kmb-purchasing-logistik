@@ -147,7 +147,7 @@
         <td class="nw"><span class="acts"><button type="button" class="ab" data-kact="riwayat|${r.site.id}|${r.i}">${privOk() ? 'RIWAYAT' : 'DETAIL'}</button>${canAct() && r.akhir ? `<button type="button" class="ab kt-go" data-kact="proses|${r.site.id}|${r.i}">PROSES</button>` : ''}</span></td></tr>`).join('')}</tbody></table></div>`
       : '<div class="empty">Tidak ada karyawan di daftar ini.</div>';
     return `<div class="ph"><div><div class="eyebrow">Database</div><h1>Kontrak & Penilaian</h1><p>Pengingat habis kontrak per bulan dari kolom Akhir Kontrak di MP Aktif${multi ? (ui.jsf && ui.jsf !== 'all' ? ' · jobsite ' + h((PROJ.sites.find((x) => x.id === ui.jsf) || {}).name || '') : ' · semua jobsite') : ''}. Klik bulan untuk melihat siapa saja yang habis kontrak.</p></div>
-      <div class="acts"><details class="rkm" id="ktRk"><summary class="btn btn-g" title="Rekap habis kontrak per bulan (No, Nama, Jabatan, Akhir Kontrak)">Rekap Habis Kontrak <span aria-hidden="true">▾</span></summary><div class="rkm-p"><button type="button" data-ktr="print">Print / PDF</button><button type="button" data-ktr="xlsx">Download Excel</button></div></details>${(typeof IS_OWNER !== 'undefined' && IS_OWNER) || (typeof DL !== 'undefined' && DL) ? '<button type="button" class="btn btn-g" id="ktXlsx">Download Excel (lengkap)</button>' : ''}${canAct() ? '<button type="button" class="btn btn-g" id="ktPenAll" title="Buka semua berkas penilaian di Google Drive untuk diunduh sekaligus (ZIP)">⬇ Semua Penilaian</button>' : ''}</div></div>
+      <div class="acts"><details class="rkm" id="ktRk"><summary class="btn btn-g" title="Rekap habis kontrak per bulan (No, Nama, Jabatan, Akhir Kontrak)">Rekap Habis Kontrak <span aria-hidden="true">▾</span></summary><div class="rkm-p"><button type="button" data-ktr="print">Print / PDF</button><button type="button" data-ktr="xlsx">Download Excel</button></div></details>${(typeof IS_OWNER !== 'undefined' && IS_OWNER) || (typeof DL !== 'undefined' && DL) ? '<button type="button" class="btn btn-g" id="ktXlsx">Download Excel (lengkap)</button>' : ''}${penBtn()}</div></div>
       ${jsfBar('aktif')}${ui.page === 'kontrak' ? areaBar('aktif') : ''}
       <div class="kt-sum">
         <button type="button" class="kt-c crit${ui.ksel === 'lewat' ? ' on' : ''}" data-ksel="lewat"><b>${lewat.length}</b><span>Sudah lewat, belum diproses</span></button>
@@ -305,13 +305,31 @@
   }
 
   const penName = (r, ke, orig) => { const ext = (/\.[a-z0-9]{2,5}$/i.exec(orig || '') || [''])[0]; const js = (r.site && r.site.name) || (PROJ.short || PROJ.name || ''); return `Penilaian Kinerja - ${String(r.p.nama || '').replace(/[\\/:*?"<>|]+/g, ' ').trim()} - ${js}${r.p.area ? ' ' + r.p.area : ''} - Kontrak ke-${ke}${ext}`; };
-  // Unduh semua penilaian: berkas sudah dipindah ke Google Drive, jadi dibuka lewat pencarian Drive → pilih semua → Download (jadi 1 ZIP)
-  function penAll() {
-    const n = rows().reduce((a, r) => a + ((r.pv && Array.isArray(r.pv.files)) ? r.pv.files.filter((f) => f.kind === 'Penilaian Kinerja').length : 0), 0);
-    const w = window.open('https://drive.google.com/drive/search?q=' + encodeURIComponent('"Penilaian Kinerja"'), '_blank');
+  // Folder "Berkas Karyawan" per jobsite di Google Drive (Monitoring Manpower/<jobsite>/Berkas Karyawan/<Nama Karyawan>/…).
+  // Jobsite yang belum punya berkas karyawan → folder jobsite-nya (folder Berkas Karyawan dibuat otomatis saat berkas pertama masuk).
+  const DRIVE_BK = {
+    'main': '1CaYTTsRi5rRqVdU3W3nmjjNQQFPMCn2f',
+    'kmb-slr-maintenance': '1hbZ5tnXXAO7rT-xBkzOrq3mYXc4JB-aL',
+    'kmb-slr-rekondisi': '1vQt9s_l-X-oSrv2mtBcP8AizQxe_GS28',
+    'kmb-workshop': '1dL2mRnH6snfbk_-fWgu85jolj1jsMxWY',
+    'kmb-c4': '1-IJAb3aQiWgT-jpug7X87w908SSH7taO',
+    'bupr': '1wzu2PPEjjbiTttzWexEba1Q5aEbjnAsL', 'bupr-ampah': '1wzu2PPEjjbiTttzWexEba1Q5aEbjnAsL',
+    'mbj': '1_WCECLy6jT0eqX80d6p8XEyO0Y6Ttd9k',
+  };
+  const penSites = () => (MULTI ? (ui.jsf && ui.jsf !== 'all' ? PROJ.sites.filter((x) => x.id === ui.jsf) : PROJ.sites) : [{ id: (typeof WEB_ID !== 'undefined' ? WEB_ID : PROJ.id), name: PROJ.short || PROJ.name || 'Jobsite' }]).filter((x) => DRIVE_BK[x.id]);
+  const penCount = (sid) => rows().filter((r) => !sid || r.site.id === sid).reduce((a, r) => a + ((r.pv && Array.isArray(r.pv.files)) ? r.pv.files.filter((f) => f.kind === 'Penilaian Kinerja').length : 0), 0);
+  function penOpen(sid) {
+    const id = DRIVE_BK[sid]; if (!id) return;
+    const w = window.open('https://drive.google.com/drive/folders/' + id, '_blank');
     try { if (w) w.opener = null; } catch (e) {}
     if (!w) { toast('Pop-up diblokir browser. Izinkan pop-up untuk web ini lalu coba lagi.', true); return; }
-    toast(`Google Drive dibuka (${n} berkas penilaian di web ini). Di Drive: tekan Ctrl+A (pilih semua) → klik ⋮ → Download. Semua berkas diunduh jadi 1 file ZIP.`);
+    toast('Folder Berkas Karyawan dibuka di Google Drive: satu folder per karyawan. Untuk mengunduh semuanya, klik kanan folder "Berkas Karyawan" di bagian atas → Download (jadi 1 ZIP, tetap per folder karyawan).');
+  }
+  function penBtn() {
+    if (!(typeof IS_OWNER !== 'undefined' && IS_OWNER)) return '';   // folder Drive hanya milik Pemilik (tidak dibagikan)
+    const S = penSites(); if (!S.length) return '';
+    if (S.length === 1) return `<button type="button" class="btn btn-g" data-penf="${h(S[0].id)}" title="Buka folder Berkas Karyawan ${h(S[0].name)} di Google Drive (per karyawan)">📁 Folder Penilaian (Drive)</button>`;
+    return `<details class="rkm" id="ktPenM"><summary class="btn btn-g" title="Buka folder Berkas Karyawan per jobsite di Google Drive">📁 Folder Penilaian (Drive) <span aria-hidden="true">▾</span></summary><div class="rkm-p">${S.map((x) => `<button type="button" data-penf="${h(x.id)}">${h(x.name)} <span class="small">· ${penCount(x.id)} penilaian</span></button>`).join('')}</div></details>`;
   }
 
   // ---------- Rekap habis kontrak: satu tabel per bulan (No, Nama, Jabatan, Akhir Kontrak) → Print/PDF & Excel ----------
@@ -394,6 +412,7 @@
     const b = e.target.closest && e.target.closest('[data-ktr]');
     if (b) { e.preventDefault(); if (m) m.open = false; if (b.dataset.ktr === 'print') rekPrint(); else rekXlsx(); return; }
     if (m && m.open && !(e.target.closest && e.target.closest('#ktRk'))) m.open = false;
+    const pm = document.getElementById('ktPenM'); if (pm && pm.open && !(e.target.closest && e.target.closest('#ktPenM'))) pm.open = false;
   });
 
   // ---------- klik ----------
@@ -415,7 +434,7 @@
     }
     const f = t.closest('[data-kfile]'); if (f && typeof openFile === 'function') { e.preventDefault(); openFile(f.dataset.kfile, f.dataset.kname); return; }
     if (t.closest('#ktXlsx')) { excel(); }
-    if (t.closest('#ktPenAll')) { penAll(); return; }
+    const pf = t.closest('[data-penf]'); if (pf) { const m = document.getElementById('ktPenM'); if (m) m.open = false; penOpen(pf.dataset.penf); return; }
   }, true);
 
   document.head.insertAdjacentHTML('beforeend', `<style id="kt-css">
