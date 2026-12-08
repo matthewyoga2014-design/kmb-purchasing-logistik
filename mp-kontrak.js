@@ -147,7 +147,7 @@
         <td class="nw"><span class="acts"><button type="button" class="ab" data-kact="riwayat|${r.site.id}|${r.i}">${privOk() ? 'RIWAYAT' : 'DETAIL'}</button>${canAct() && r.akhir ? `<button type="button" class="ab kt-go" data-kact="proses|${r.site.id}|${r.i}">PROSES</button>` : ''}</span></td></tr>`).join('')}</tbody></table></div>`
       : '<div class="empty">Tidak ada karyawan di daftar ini.</div>';
     return `<div class="ph"><div><div class="eyebrow">Database</div><h1>Kontrak & Penilaian</h1><p>Pengingat habis kontrak per bulan dari kolom Akhir Kontrak di MP Aktif${multi ? (ui.jsf && ui.jsf !== 'all' ? ' · jobsite ' + h((PROJ.sites.find((x) => x.id === ui.jsf) || {}).name || '') : ' · semua jobsite') : ''}. Klik bulan untuk melihat siapa saja yang habis kontrak.</p></div>
-      <div class="acts"><details class="rkm" id="ktRk"><summary class="btn btn-g" title="Rekap habis kontrak per bulan (No, Nama, Jabatan, Akhir Kontrak)">Rekap Habis Kontrak <span aria-hidden="true">▾</span></summary><div class="rkm-p"><button type="button" data-ktr="print">Print / PDF</button><button type="button" data-ktr="xlsx">Download Excel</button></div></details>${(typeof IS_OWNER !== 'undefined' && IS_OWNER) || (typeof DL !== 'undefined' && DL) ? '<button type="button" class="btn btn-g" id="ktXlsx">Download Excel (lengkap)</button>' : ''}</div></div>
+      <div class="acts"><details class="rkm" id="ktRk"><summary class="btn btn-g" title="Rekap habis kontrak per bulan (No, Nama, Jabatan, Akhir Kontrak)">Rekap Habis Kontrak <span aria-hidden="true">▾</span></summary><div class="rkm-p"><button type="button" data-ktr="print">Print / PDF</button><button type="button" data-ktr="xlsx">Download Excel</button></div></details>${(typeof IS_OWNER !== 'undefined' && IS_OWNER) || (typeof DL !== 'undefined' && DL) ? '<button type="button" class="btn btn-g" id="ktXlsx">Download Excel (lengkap)</button>' : ''}${canAct() ? '<button type="button" class="btn btn-g" id="ktPenAll" title="Buka semua berkas penilaian di Google Drive untuk diunduh sekaligus (ZIP)">⬇ Semua Penilaian</button>' : ''}</div></div>
       ${jsfBar('aktif')}${ui.page === 'kontrak' ? areaBar('aktif') : ''}
       <div class="kt-sum">
         <button type="button" class="kt-c crit${ui.ksel === 'lewat' ? ' on' : ''}" data-ksel="lewat"><b>${lewat.length}</b><span>Sudah lewat, belum diproses</span></button>
@@ -215,7 +215,7 @@
     if (!file) return null;
     if (file.size > 20 * 1024 * 1024) throw new Error('File lebih dari 20 MB');
     const up = await WEB_ASSETS.upload(file);
-    const meta = { id: up.id, name: `Penilaian Kinerja - Kontrak ke-${ke} - ${file.name}`, kind: 'Penilaian Kinerja', size: file.size, mime: file.type || '', at: new Date().toISOString(), by: (window.KMBWho ? KMBWho() : (WEB.user && WEB.user.email) || 'Editor link') };
+    const meta = { id: up.id, name: penName(r, ke, file.name), kind: 'Penilaian Kinerja', size: file.size, mime: file.type || '', at: new Date().toISOString(), by: (window.KMBWho ? KMBWho() : (WEB.user && WEB.user.email) || 'Editor link') };
     return meta;
   }
   async function openProses(sid, i) {
@@ -251,7 +251,7 @@
         if (FORM && FORM.uploading) return fail('Tunggu upload file selesai.');
         const up = FORM && FORM.files && FORM.files.pen;
         const isNew = up && up.id && !(r.pen && r.pen.file && r.pen.file.id === up.id);
-        const meta = isNew ? { id: up.id, name: `Penilaian Kinerja - Kontrak ke-${r.ke} - ${up.name || 'berkas'}`, kind: 'Penilaian Kinerja', mime: up.type || '', at: new Date().toISOString(), by: (window.KMBWho ? KMBWho() : (WEB.user && WEB.user.email) || 'Editor link') } : null;
+        const meta = isNew ? { id: up.id, name: penName(r, r.ke, up.name || 'berkas'), kind: 'Penilaian Kinerja', mime: up.type || '', at: new Date().toISOString(), by: (window.KMBWho ? KMBWho() : (WEB.user && WEB.user.email) || 'Editor link') } : null;
         const penFile = meta || (up && up.id ? (r.pen && r.pen.file) : null) || null;
         const entry = { ke: r.ke, mulai: (r.pv && r.pv.kontrakMulai) || r.p.masuk || null, akhir: r.akhir, hasil: v.hasil, nilai: v.nilai || null, catatan: v.catatan || null, file: penFile, at: new Date().toISOString(), by: (window.KMBWho ? KMBWho() : (WEB.user && WEB.user.email) || 'Editor link') };
         try {
@@ -302,6 +302,16 @@
       XLSX.utils.book_append_sheet(wb, ws, `${MN[o.m - 1].slice(0, 3)} ${o.y}`);
     });
     XLSX.writeFile(wb, `Habis_Kontrak_${(PROJ.short || PROJ.name || 'Manpower').replace(/[^\w-]+/g, '_')}_${ui.kyr === 'next' ? NOW() : ui.kyr}.xlsx`);
+  }
+
+  const penName = (r, ke, orig) => { const ext = (/\.[a-z0-9]{2,5}$/i.exec(orig || '') || [''])[0]; const js = (r.site && r.site.name) || (PROJ.short || PROJ.name || ''); return `Penilaian Kinerja - ${String(r.p.nama || '').replace(/[\\/:*?"<>|]+/g, ' ').trim()} - ${js}${r.p.area ? ' ' + r.p.area : ''} - Kontrak ke-${ke}${ext}`; };
+  // Unduh semua penilaian: berkas sudah dipindah ke Google Drive, jadi dibuka lewat pencarian Drive → pilih semua → Download (jadi 1 ZIP)
+  function penAll() {
+    const n = rows().reduce((a, r) => a + ((r.pv && Array.isArray(r.pv.files)) ? r.pv.files.filter((f) => f.kind === 'Penilaian Kinerja').length : 0), 0);
+    const w = window.open('https://drive.google.com/drive/search?q=' + encodeURIComponent('"Penilaian Kinerja"'), '_blank');
+    try { if (w) w.opener = null; } catch (e) {}
+    if (!w) { toast('Pop-up diblokir browser. Izinkan pop-up untuk web ini lalu coba lagi.', true); return; }
+    toast(`Google Drive dibuka (${n} berkas penilaian di web ini). Di Drive: tekan Ctrl+A (pilih semua) → klik ⋮ → Download. Semua berkas diunduh jadi 1 file ZIP.`);
   }
 
   // ---------- Rekap habis kontrak: satu tabel per bulan (No, Nama, Jabatan, Akhir Kontrak) → Print/PDF & Excel ----------
@@ -405,6 +415,7 @@
     }
     const f = t.closest('[data-kfile]'); if (f && typeof openFile === 'function') { e.preventDefault(); openFile(f.dataset.kfile, f.dataset.kname); return; }
     if (t.closest('#ktXlsx')) { excel(); }
+    if (t.closest('#ktPenAll')) { penAll(); return; }
   }, true);
 
   document.head.insertAdjacentHTML('beforeend', `<style id="kt-css">
