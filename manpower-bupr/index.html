@@ -270,6 +270,7 @@ table.mt tr:hover td { background: var(--card-2); }
 .dash { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--card-2); color: var(--muted); font-size: 12px; }
 .pcount { border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 7px 12px; font-weight: 800; font-size: 13px; cursor: pointer; box-shadow: 0 1px 2px rgba(41,41,44,.06); }
 .pcount:hover { border-color: var(--primary-2); }
+.pcount.padd { border-style: dashed; color: var(--primary-ink, #C52424); font-weight: 700; white-space: nowrap; }
 .plist { display: grid; margin-top: 8px; min-width: 210px; }
 .ket .kl { padding: 1px 0; white-space: normal; display: block; } .ket .kl b { font-weight: 800; color: var(--ink); } .ket .kl.off { color: var(--muted); } .ket .kst { font-size: 10.5px; font-weight: 700; color: var(--primary, #dc3737); white-space: nowrap; }
 .plist div { display: flex; justify-content: space-between; gap: 10px; font-size: 11px; padding: 3px 0; border-bottom: 1px dashed var(--line); }
@@ -1945,7 +1946,7 @@ function pageMPP(D) {
         <td>${p.no}</td>
         <td class="${isVacant(p) ? 'vacn' : 'b'}">${esc(p.nama)}</td>
         <td>${esc(p.jabatan)}<div class="small">${esc(p.group || p.section || '')}</div></td>
-        <td>${cs.length ? `<button type="button" class="pcount" data-cands="${i}">${cs.length} Pelamar</button><div class="plist">${pstList(cs).map((x) => `<div class="${x.st === 'no' ? 'off' : 'on'}"><b>${esc(x.name)}</b>${x.st === 'no' ? '' : `<span>${x.st === 'ok' ? 'DITERIMA' : x.status === 'Hold' ? 'HOLD · ' + cLbl(x) : cLbl(x) + ' ' + cPct(x) + '%'}</span>`}</div>`).join('')}</div>` : '<span class="dash">-</span>'}</td>
+        <td>${cs.length ? `<button type="button" class="pcount" data-cands="${i}">${cs.length} Pelamar</button><div class="plist">${pstList(cs).map((x) => `<div class="${x.st === 'no' ? 'off' : 'on'}"><b>${esc(x.name)}</b>${x.st === 'no' ? '' : `<span>${x.st === 'ok' ? 'DITERIMA' : x.status === 'Hold' ? 'HOLD · ' + cLbl(x) : cLbl(x) + ' ' + cPct(x) + '%'}</span>`}</div>`).join('')}</div>` : CAN_EDIT && hasPTK(p) ? `<button type="button" class="pcount padd" data-cands="${i}" title="Tambah pelamar untuk posisi ini">+ Tambah Pelamar</button>` : '<span class="dash">-</span>'}</td>
         <td class="ket">${esc((cs.length ? ketFromCands([...(p.cands || []).filter((c) => ST_OF(c.status) !== 'no'), ...(p.cands || []).filter((c) => ST_OF(c.status) === 'no')]) : p.ket) || '-')}</td>
         <td class="ptkc">${esc(p.ptk || '-')}</td>
         <td>${hasPTK(p) ? `<span class="stt ${/close/i.test(p.status) ? 'close' : /continue/i.test(p.status) ? 'cont' : 'open'}">${esc(p.status)}</span>` : '<span class="dash">-</span>'}</td>
