@@ -100,7 +100,7 @@
   // ---------- pelamar ----------
   const FAIL = { 'Tidak Lolos': 'tl', 'No Response': 'nr', 'Mundur': 'md', 'Menolak OL': 'ol' };
   const FL = { tl: 'Tidak Lolos', nr: 'No Response', md: 'Mundur', ol: 'Menolak OL' }, FC = { tl: '#EF4444', nr: '#94A3B8', md: '#F59E0B', ol: '#8B5CF6' };
-  const GROUPS = [['Sourcing / Seleksi Berkas', [0]], ['Psikologi Test', [1]], ['Interview User', [2]], ['Offering Letter', [3]], ['MCU / FU MCU', [4, 5]], ['On Site / Induksi', [6, 7]]];
+  const GROUPS = [['Seleksi Berkas / Screening CV', [0]], ['Psikologi Test', [1]], ['Interview User', [2]], ['Offering Letter', [3]], ['MCU / FU MCU', [4, 5]], ['On Site / Induksi', [6, 7]]];
   const stIdx = (c) => { const s = Math.max(0, Math.min(8, Number(c.stage) || 0)); return Math.max(0, s - 1); };
   const cands = (pos) => pos.flatMap((x) => (x.p.cands || []).filter((c) => c && c.name).map((c) => ({ c, x })));
   function noteKey(s) { return String(s || '').replace(/\s+/g, ' ').trim().replace(/^[-–:\s]+/, '').slice(0, 60); }

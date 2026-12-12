@@ -245,7 +245,7 @@
   const RK_ST = { 'Tidak Lolos': 'Tidak Lolos', 'Mundur': 'Mundur', 'No Response': 'No Response', 'Menolak OL': 'Menolak Offering Letter', 'Hold': 'Hold' };
   function rkStep(c) {
     let k = -1; (Array.isArray(c.dates) ? c.dates : []).forEach((d, i) => { if (d) k = i; });
-    return k >= 0 ? RK_STEP[k] : 'Seleksi Berkas';   // CV masuk / sudah discreening → proses Seleksi Berkas
+    return k >= 0 ? RK_STEP[k] : c.scr ? 'Screening CV' : 'Seleksi Berkas';   // CV masuk = Seleksi Berkas; tgl Screening CV diisi = Screening CV
   }
   // format: Nama - Tahap terakhir - Keterangan (keterangan kosong → cukup sampai tahap)
   // format: Nama - Tahap terakhir - Keterangan (keterangan kosong → cukup sampai tahap)
@@ -285,7 +285,7 @@
   // opsi Rekap: tampilkan pelamar tidak aktif (dicoret) atau hanya yang aktif — diingat per browser
   const RKO = { inact: () => { try { return localStorage.getItem('rk-inact') !== '0'; } catch (e) { return true; } }, set: (v) => { try { localStorage.setItem('rk-inact', v ? '1' : '0'); } catch (e) {} } };
   // Ringkasan pelamar AKTIF per tahap (pelamar di posisi open; Diterima tidak dihitung)
-  const RK_TH = ['Seleksi Berkas'].concat(RK_STEP);
+  const RK_TH = ['Seleksi Berkas', 'Screening CV'].concat(RK_STEP);
   function rkStat(d) {
     const n = {}; RK_TH.forEach((k) => { n[k] = 0; }); let hold = 0;
     ((d && d.positions) || []).forEach((p) => {
