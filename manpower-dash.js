@@ -286,27 +286,102 @@
   const RKO = { inact: () => { try { return localStorage.getItem('rk-inact') !== '0'; } catch (e) { return true; } }, set: (v) => { try { localStorage.setItem('rk-inact', v ? '1' : '0'); } catch (e) {} } };
   // Ringkasan pelamar AKTIF per tahap (pelamar di posisi open; Diterima tidak dihitung)
   const RK_TH = ['Seleksi Berkas', 'Screening CV'].concat(RK_STEP);
-  function rkStat(d) {
-    const n = {}; RK_TH.forEach((k) => { n[k] = 0; }); let hold = 0;
+  // Rekap Pelamar Aktif per jabatan & tahap (pelamar di posisi open; Diterima / gagal tidak dihitung)
+  function pelRows(d) {
+    const m = new Map();
     ((d && d.positions) || []).forEach((p) => {
       const nm = String(p.nama || '').trim(), vac = /^vacant$/i.test(nm) || !nm;
       if (!(vac || /^(open|continue|hold)$/i.test(String(p.status || '').trim()))) return;
+      const j = String(p.jabatan || '').trim() || '-';
+      const r = m.get(j) || { j, open: 0, n: Object.fromEntries(RK_TH.map((k) => [k, 0])), hold: 0, tot: 0 }; m.set(j, r);
+      r.open++;
       (Array.isArray(p.cands) ? p.cands : []).forEach((c) => {
-        if (!c || !c.name) return;
-        if (c.status === 'Hold') { hold++; return; }
+        if (!c || !c.name || (!vac && normN(c.name) === normN(nm))) return;
+        if (c.status === 'Hold') { r.hold++; r.tot++; return; }
         if (c.status && c.status !== 'Aktif') return;
-        n[rkStep(c)] = (n[rkStep(c)] || 0) + 1;
+        r.n[rkStep(c)]++; r.tot++;
       });
     });
-    const tot = RK_TH.reduce((a, k) => a + n[k], 0) + hold;
-    return { n, hold, tot };
+    return [...m.values()].map((r, i) => ({ r, i, k: rkRank(r.j) })).sort((a, b) => a.k - b.k || a.i - b.i).map((x) => x.r);
   }
-  function rkStatSum(sites) {
-    const o = { n: {}, hold: 0, tot: 0 }; RK_TH.forEach((k) => { o.n[k] = 0; });
-    sites.forEach(([, d]) => { const x = rkStat(d); RK_TH.forEach((k) => { o.n[k] += x.n[k]; }); o.hold += x.hold; o.tot += x.tot; });
-    return o;
+  const normN = (s) => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const PEL_COLS = () => RK_TH.concat(['Hold']);
+  const pelVal = (r, k) => k === 'Hold' ? r.hold : r.n[k];
+  function pelSum(R) { const o = { j: 'Total', open: 0, n: Object.fromEntries(RK_TH.map((k) => [k, 0])), hold: 0, tot: 0 }; R.forEach((r) => { o.open += r.open; RK_TH.forEach((k) => { o.n[k] += r.n[k]; }); o.hold += r.hold; o.tot += r.tot; }); return o; }
+  async function pelPrint() {
+    if (!rkAllowed()) return;
+    const sites = await rkSites(), C = PEL_COLS();
+    const tbl = (name, d) => {
+      const R = pelRows(d), T = pelSum(R);
+      return `<table><colgroup><col style="width:4%"><col style="width:17%"><col style="width:6%">${C.map(() => `<col style="width:${(66 / C.length).toFixed(2)}%">`).join('')}<col style="width:7%"></colgroup>
+        <thead><tr><th colspan="${C.length + 4}" class="ttl">Jobsite ${E(name)}</th></tr><tr><th>No</th><th>Jabatan</th><th>Posisi Open</th>${C.map((k) => `<th class="wr">${E(k)}</th>`).join('')}<th>Total Aktif</th></tr></thead>
+        <tbody>${R.length ? R.map((r, i) => `<tr><td class="c">${i + 1}</td><td>${E(r.j)}</td><td class="c">${r.open}</td>${C.map((k) => `<td class="c${pelVal(r, k) ? ' b' : ' z'}">${pelVal(r, k) || '-'}</td>`).join('')}<td class="c b">${r.tot}</td></tr>`).join('') : `<tr><td colspan="${C.length + 4}" class="c z">Tidak ada posisi open</td></tr>`}</tbody>
+        <tfoot><tr><td colspan="2">Total</td><td class="c">${T.open}</td>${C.map((k) => `<td class="c">${pelVal(T, k)}</td>`).join('')}<td class="c">${T.tot}</td></tr></tfoot></table>`;
+    };
+    const html = `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Rekap Pelamar Aktif ${E(rkName())}</title><style>
+      @page{size:A4 landscape;margin:10mm}*{box-sizing:border-box}body{margin:0;font-family:Calibri,"Segoe UI",Arial,sans-serif;font-size:10.5pt;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      h1{font-size:13pt;margin:0 0 2px}p.s{margin:0 0 10px;font-size:9.5pt;color:#444}
+      table{width:100%;border-collapse:collapse;table-layout:fixed;margin:0 0 16px}tr{break-inside:avoid}thead{display:table-header-group}
+      th,td{border:1px dotted #555;padding:3px 5px;vertical-align:middle;word-wrap:break-word}th{font-weight:400;text-align:center;font-size:9.5pt;line-height:1.2}th.ttl{background:#D9D9D9;border:1px solid #555;font-size:10.5pt}
+      td.c{text-align:center}td.b{font-weight:700}td.z{color:#999}tfoot td{background:#D9D9D9;font-weight:700}
+    </style></head><body><h1>Rekap Pelamar Aktif per Jabatan · ${E(rkName())}</h1><p class="s">Per ${rkDate()} · jumlah pelamar aktif menurut tahap yang sedang dijalani (hanya posisi open; pelamar diterima / tidak lolos tidak dihitung). Seleksi Berkas = CV masuk, Screening CV = tanggal screening sudah diisi.</p>
+      ${sites.map(([n, d]) => tbl(n, d)).join('')}</body></html>`;
+    let fr = document.getElementById('pelFrame'); if (fr) fr.remove();
+    fr = document.createElement('iframe'); fr.id = 'pelFrame'; fr.setAttribute('aria-hidden', 'true'); fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+    document.body.appendChild(fr);
+    const w = fr.contentWindow; w.document.open(); w.document.write(html); w.document.close();
+    setTimeout(() => { try { w.focus(); w.print(); } catch (e) { const x = window.open('', '_blank'); if (x) { x.document.write(html); x.document.close(); x.print(); } } }, 300);
   }
-  const rkStatLine = (x) => { const parts = RK_TH.filter((k) => x.n[k]).map((k) => `${k} ${x.n[k]}`).concat(x.hold ? [`Hold ${x.hold}`] : []); return 'Pelamar aktif: ' + (parts.length ? parts.join(' · ') + ' · Total ' + x.tot : 'tidak ada'); };
+  async function pelExcel() {
+    if (!rkAllowed()) return;
+    const sites = await rkSites(), C = PEL_COLS(), NC = C.length + 4;
+    let Z; try { Z = await loadZip(); } catch (e) { try { toast('Pembuat Excel belum termuat. Periksa koneksi lalu coba lagi.', true); } catch (er) {} return; }
+    const L = (n) => { let s = ''; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
+    const rows = [], merges = []; let r = 1;
+    const cs = (c, st, t) => `<c r="${L(c)}${r}" s="${st}" t="inlineStr"><is><t xml:space="preserve">${X(t)}</t></is></c>`, cn = (c, st, v) => `<c r="${L(c)}${r}" s="${st}"><v>${v}</v></c>`, cb = (c, st) => `<c r="${L(c)}${r}" s="${st}"/>`;
+    // gaya: 1 judul, 2 catatan, 3 judul jobsite (abu), 4 header, 5 isi kiri, 6 isi tengah, 7 isi tengah tebal, 8 total (abu tebal), 9 nol (abu)
+    rows.push(`<row r="${r}" ht="20" customHeight="1">${cs(1, 1, 'Rekap Pelamar Aktif per Jabatan · ' + rkName())}</row>`); r++;
+    merges.push(`A${r}:${L(NC)}${r}`); rows.push(`<row r="${r}" ht="26" customHeight="1">${cs(1, 2, 'Per ' + rkDate() + ' · jumlah pelamar aktif menurut tahap yang sedang dijalani (hanya posisi open; pelamar diterima / tidak lolos tidak dihitung). Seleksi Berkas = CV masuk, Screening CV = tanggal screening sudah diisi.')}</row>`); r += 2;
+    sites.forEach(([name, d]) => {
+      const R = pelRows(d), T = pelSum(R);
+      merges.push(`A${r}:${L(NC)}${r}`); rows.push(`<row r="${r}" ht="18" customHeight="1">${cs(1, 3, 'Jobsite ' + name)}${Array.from({ length: NC - 1 }, (_, i) => cb(i + 2, 3)).join('')}</row>`); r++;
+      rows.push(`<row r="${r}" ht="30" customHeight="1">${['No', 'Jabatan', 'Posisi Open'].concat(C, ['Total Aktif']).map((h, i) => cs(i + 1, 4, h)).join('')}</row>`); r++;
+      const first = r;
+      R.forEach((x, i) => { rows.push(`<row r="${r}" ht="17" customHeight="1">${[cn(1, 6, i + 1), cs(2, 5, x.j), cn(3, 6, x.open)].concat(C.map((k, ci) => cn(4 + ci, pelVal(x, k) ? 7 : 9, pelVal(x, k))), [cn(NC, 7, x.tot)]).join('')}</row>`); r++; });
+      if (!R.length) { merges.push(`A${r}:${L(NC)}${r}`); rows.push(`<row r="${r}">${cs(1, 9, 'Tidak ada posisi open')}${Array.from({ length: NC - 1 }, (_, i) => cb(i + 2, 9)).join('')}</row>`); r++; }
+      merges.push(`A${r}:B${r}`);
+      const f = (c, v) => R.length ? `<c r="${L(c)}${r}" s="8"><f>SUM(${L(c)}${first}:${L(c)}${r - 1})</f><v>${v}</v></c>` : cn(c, 8, v);
+      rows.push(`<row r="${r}" ht="18" customHeight="1">${[cs(1, 8, 'Total'), cb(2, 8), f(3, T.open)].concat(C.map((k, ci) => f(4 + ci, pelVal(T, k))), [f(NC, T.tot)]).join('')}</row>`); r += 2;
+    });
+    const B = '<border><left style="thin"><color rgb="FF404040"/></left><right style="thin"><color rgb="FF404040"/></right><top style="thin"><color rgb="FF404040"/></top><bottom style="thin"><color rgb="FF404040"/></bottom><diagonal/></border>';
+    const AL = (h, wrap) => `applyAlignment="1"><alignment horizontal="${h}" vertical="center"${wrap ? ' wrapText="1"' : ''}/></xf>`;
+    const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<fonts count="5"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="14"/><name val="Calibri"/><family val="2"/></font><font><sz val="9"/><color rgb="FF444444"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><sz val="11"/><color rgb="FF999999"/><name val="Calibri"/><family val="2"/></font></fonts>
+<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFD9D9D9"/><bgColor indexed="64"/></patternFill></fill></fills>
+<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>${B}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="10"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1" ${AL('left', 1)}
+<xf numFmtId="0" fontId="0" fillId="2" borderId="1" xfId="0" applyFill="1" applyBorder="1" ${AL('center')}
+<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" ${AL('center', 1)}
+<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" ${AL('left', 1)}
+<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" ${AL('center')}
+<xf numFmtId="0" fontId="3" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" ${AL('center')}
+<xf numFmtId="0" fontId="3" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" ${AL('center')}
+<xf numFmtId="0" fontId="4" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" ${AL('center')}</cellXfs>
+<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+    const widths = [5, 22, 8].concat(C.map(() => 10), [9]);
+    const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/>
+<cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols><sheetData>${rows.join('')}</sheetData>${merges.length ? `<mergeCells count="${merges.length}">${merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : ''}
+<pageMargins left="0.4" right="0.4" top="0.4" bottom="0.4" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>`;
+    const z = new Z();
+    z.file('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>');
+    z.file('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
+    z.file('xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Rekap Pelamar Aktif" sheetId="1" r:id="rId1"/></sheets></workbook>');
+    z.file('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>');
+    z.file('xl/styles.xml', styles); z.file('xl/worksheets/sheet1.xml', sheet);
+    const blob = await z.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    await saveBlob(`Rekap_Pelamar_Aktif_${rkName().replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '')}_${new Date().toISOString().slice(0, 10)}.xlsx`, blob);
+  }
   function rkRows(d) {
     const P = (d && Array.isArray(d.positions)) ? d.positions : [], m = new Map();
     const ptkOf = (p) => (p.ptk ? (/^ptk/i.test(p.ptk) ? '' : 'PTK ') + p.ptk : '');
@@ -365,16 +440,7 @@
     }
     return `<table><colgroup><col style="width:5%"><col style="width:16%"><col style="width:24%"><col style="width:7.5%"><col style="width:7.5%"><col style="width:7.5%"><col style="width:32.5%"></colgroup>
       <thead><tr><th colspan="7" class="ttl">Jobsite ${E(name)}</th></tr><tr><th>No</th><th>Jabatan</th><th>Nama</th><th>Plan</th><th>Actual</th><th>Vacant</th><th>Keterangan</th></tr></thead>
-      <tbody>${body}</tbody><tfoot><tr><td colspan="3">Total</td><td class="r">${sum('plan')}</td><td class="r">${sum('act')}</td><td class="r">${sum('vac')}</td><td></td></tr><tr><td colspan="7" class="ps">${E(rkStatLine(rkStat(d)))}</td></tr></tfoot></table>`;
-  }
-  function rkStatTable(sites) {
-    const x = rkStatSum(sites), multi = sites.length > 1;
-    const head = multi ? sites.map(([n]) => `<th>${E(n.replace(rkName(), '').trim() || n)}</th>`).join('') : '';
-    const per = multi ? sites.map(([, d]) => rkStat(d)) : [];
-    const tr = (lbl, v, pv, cls) => `<tr${cls ? ` class="${cls}"` : ''}><td>${E(lbl)}</td>${per.map(pv).join('')}<td class="c b">${v}</td></tr>`;
-    return `<table class="sum"><thead><tr><th colspan="${2 + per.length}" class="ttl">Ringkasan Pelamar Aktif per Tahap (posisi open)</th></tr><tr><th>Tahap saat ini</th>${head}<th>Jumlah</th></tr></thead><tbody>
-      ${RK_TH.map((k) => tr(k, x.n[k], (y) => `<td class="c">${y.n[k] || ''}</td>`, x.n[k] ? '' : 'z')).join('')}${tr('Hold (ditunda)', x.hold, (y) => `<td class="c">${y.hold || ''}</td>`, x.hold ? '' : 'z')}</tbody>
-      <tfoot><tr><td>Total pelamar aktif</td>${per.map((y) => `<td class="r">${y.tot}</td>`).join('')}<td class="r">${x.tot}</td></tr></tfoot></table>`;
+      <tbody>${body}</tbody><tfoot><tr><td colspan="3">Total</td><td class="r">${sum('plan')}</td><td class="r">${sum('act')}</td><td class="r">${sum('vac')}</td><td></td></tr></tfoot></table>`;
   }
   function rkName() {
     try { if (typeof PROJ !== 'undefined' && PROJ && PROJ.sites) return (typeof PROJ_CFG !== 'undefined' && PROJ_CFG.short) || 'KMB'; } catch (e) {}
@@ -421,7 +487,7 @@
       tfoot td{background:#D9D9D9;border-left:0;border-right:0}tfoot td.ps{background:#fff;border:1px dotted #555;font-size:9.5pt;font-weight:700;color:#1D4ED8}
       table.sum{width:62%;font-size:10pt}table.sum th,table.sum td{height:19px}table.sum tr.z td{color:#888}td.b{font-weight:700}tfoot td:first-child{border-left:1px dotted #555}tfoot td:last-child{border-right:1px dotted #555}
     </style></head><body><h1>Rekap Manpower Planning ${E(rkName())}</h1><p class="s">Per ${rkDate()} · <span class="op">Merah</span> = posisi open · <span class="hl">HOLD</span> = rekrutmen ditunda · <span class="ok">Terisi</span> = karyawan yang sudah ada · <span class="ok">Terpenuhi</span> = tidak ada posisi open · Pelamar: Nama - Tahap - Keterangan (aktif <b>tebal</b>, tidak aktif <span class="cx">dicoret</span>).</p>
-      ${rkStatTable(sites)}${sites.map(([n, d]) => rkTable(n, d)).join('')}${sites.split ? (() => { const g = rkGrand(sites); return `<table style="margin-top:-4px"><colgroup><col style="width:45%"><col style="width:7.5%"><col style="width:7.5%"><col style="width:7.5%"><col style="width:32.5%"></colgroup><tr><td style="background:#DC3737;color:#fff;font-weight:700;border:1px solid #555">TOTAL ${E(rkName())} (${sites.map(([n]) => E(n.replace(rkName(), '').trim() || n)).join(' + ')})</td><td class="r" style="background:#DC3737;color:#fff;font-weight:700;border:1px solid #555">${g.pl}</td><td class="r" style="background:#DC3737;color:#fff;font-weight:700;border:1px solid #555">${g.ac}</td><td class="r" style="background:#DC3737;color:#fff;font-weight:700;border:1px solid #555">${g.vc}</td><td style="background:#DC3737;border:1px solid #555"></td></tr></table>`; })() : ''}</body></html>`;
+      ${sites.map(([n, d]) => rkTable(n, d)).join('')}${sites.split ? (() => { const g = rkGrand(sites); return `<table style="margin-top:-4px"><colgroup><col style="width:45%"><col style="width:7.5%"><col style="width:7.5%"><col style="width:7.5%"><col style="width:32.5%"></colgroup><tr><td style="background:#DC3737;color:#fff;font-weight:700;border:1px solid #555">TOTAL ${E(rkName())} (${sites.map(([n]) => E(n.replace(rkName(), '').trim() || n)).join(' + ')})</td><td class="r" style="background:#DC3737;color:#fff;font-weight:700;border:1px solid #555">${g.pl}</td><td class="r" style="background:#DC3737;color:#fff;font-weight:700;border:1px solid #555">${g.ac}</td><td class="r" style="background:#DC3737;color:#fff;font-weight:700;border:1px solid #555">${g.vc}</td><td style="background:#DC3737;border:1px solid #555"></td></tr></table>`; })() : ''}</body></html>`;
     let fr = document.getElementById('rkFrame'); if (fr) fr.remove();
     fr = document.createElement('iframe'); fr.id = 'rkFrame'; fr.setAttribute('aria-hidden', 'true');
     fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
@@ -542,17 +608,6 @@
     const LH = 12.5;
     row(r, [str(1, r, ST, 'Rekap Manpower Planning ' + rkName())], 20); r++;
     merges.push(`A${r}:G${r}`); row(r, [str(1, r, SN, 'Per ' + rkDate() + ' · ' + RK_NOTE)], 28); r += 2;
-    { // ringkasan pelamar aktif per tahap: Tahap (A:C) | Jumlah (D) [+ per jobsite di E.. bila beberapa jobsite, maks 3]
-      const x = rkStatSum(sites), per = sites.length > 1 && sites.length <= 3 ? sites.map(([n, d]) => [n.replace(rkName(), '').trim() || n, rkStat(d)]) : [];
-      const lastC = 4 + per.length;
-      merges.push(`A${r}:${colL(lastC)}${r}`); row(r, [str(1, r, SBAR, 'Ringkasan Pelamar Aktif per Tahap (posisi open)')].concat(Array.from({ length: lastC - 1 }, (_, i) => blank(i + 2, r, SBAR))), 18); r++;
-      merges.push(`A${r}:C${r}`); row(r, [str(1, r, SH, 'Tahap saat ini'), blank(2, r, SH), blank(3, r, SH), str(4, r, SH, 'Jumlah')].concat(per.map(([n], i) => str(5 + i, r, SH, n))), 18); r++;
-      RK_TH.concat(['Hold (ditunda)']).forEach((k) => {
-        const v = k === 'Hold (ditunda)' ? x.hold : x.n[k];
-        merges.push(`A${r}:C${r}`); row(r, [str(1, r, SL, k), blank(2, r, SL), blank(3, r, SL), num(4, r, SC, v)].concat(per.map(([, y], i) => num(5 + i, r, SC, k === 'Hold (ditunda)' ? y.hold : y.n[k]))), 16); r++;
-      });
-      merges.push(`A${r}:C${r}`); row(r, [str(1, r, STL, 'Total pelamar aktif'), blank(2, r, STE), blank(3, r, STE), num(4, r, STR, x.tot)].concat(per.map(([, y], i) => num(5 + i, r, STR, y.tot))), 18); r += 2;
-    }
     sites.forEach(([name, d]) => {
       const R = rkRows(d), n = Math.max(7, R.length);
       merges.push(`A${r}:G${r}`); row(r, [str(1, r, SBAR, 'Jobsite ' + name)].concat([2, 3, 4, 5, 6, 7].map((c) => blank(c, r, SBAR))), 18); r++;
@@ -584,8 +639,6 @@
       merges.push(`A${r}:C${r}`);
       row(r, [str(1, r, STL, 'Total'), blank(2, r, STE), blank(3, r, STE),
         `<c r="D${r}" s="${STR}"><f>SUM(D${first}:D${r - 1})</f><v>${S('plan')}</v></c>`, `<c r="E${r}" s="${STR}"><f>SUM(E${first}:E${r - 1})</f><v>${S('act')}</v></c>`, `<c r="F${r}" s="${STR}"><f>SUM(F${first}:F${r - 1})</f><v>${S('vac')}</v></c>`, blank(7, r, STE)], 18);
-      r++;
-      merges.push(`A${r}:G${r}`); row(r, [str(1, r, SPS, rkStatLine(rkStat(d)))].concat([2, 3, 4, 5, 6, 7].map((c) => blank(c, r, SPS))), 18);
       r += 2;
     });
     if (sites.split) {
@@ -1013,7 +1066,7 @@
   const PR_IC = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
   function rkButton() {
     if ((ui.page !== 'dashboard' && ui.page !== 'mpp') || document.getElementById('rkBtn')) return;
-    const html = `<details class="rkm" id="rkBtn"><summary class="btn btn-g" title="Rekap Plan / Actual / Vacant / Keterangan per jobsite">${RK_IC}Rekap MPP <span aria-hidden="true">▾</span></summary><div class="rkm-p"><label class="rk-opt"><input type="checkbox" id="rkInact" ${RKO.inact() ? 'checked' : ''}> Tampilkan pelamar tidak aktif</label><button type="button" data-rk="print">${PR_IC}Print / PDF</button><button type="button" data-rk="xlsx">${XL_IC}Download Excel</button></div></details>`;
+    const html = `<details class="rkm" id="rkBtn"><summary class="btn btn-g" title="Rekap Plan / Actual / Vacant / Keterangan per jobsite">${RK_IC}Rekap MPP <span aria-hidden="true">▾</span></summary><div class="rkm-p"><label class="rk-opt"><input type="checkbox" id="rkInact" ${RKO.inact() ? 'checked' : ''}> Tampilkan pelamar tidak aktif</label><button type="button" data-rk="print">${PR_IC}Print / PDF</button><button type="button" data-rk="xlsx">${XL_IC}Download Excel</button></div></details><details class="rkm" id="pelBtn"><summary class="btn btn-g" title="Jumlah pelamar aktif per jabatan & tahap (Seleksi Berkas, Screening CV, Psikotes, Interview User, dll.)">${RK_IC}Rekap Pelamar <span aria-hidden="true">▾</span></summary><div class="rkm-p"><button type="button" data-pel="print">${PR_IC}Print / PDF</button><button type="button" data-pel="xlsx">${XL_IC}Download Excel</button></div></details>`;
     const pb = document.querySelector('#view #printBtn');
     if (pb) { pb.insertAdjacentHTML('beforebegin', html); return; }
     const hr = document.querySelector('#view .head .head-r') || document.querySelector('#view .toolbar');
@@ -1041,6 +1094,9 @@
     const m = document.getElementById('rkBtn');
     if (m && m.open && !(e.target.closest && e.target.closest('#rkBtn'))) m.open = false;
     if (e.target && e.target.id === 'rkInact') { RKO.set(e.target.checked); return; }
+    const pm = document.getElementById('pelBtn'), pb2 = e.target.closest && e.target.closest('[data-pel]');
+    if (pm && pm.open && !(e.target.closest && e.target.closest('#pelBtn'))) pm.open = false;
+    if (pb2) { e.preventDefault(); if (pm) pm.open = false; if (pb2.dataset.pel === 'xlsx') pelExcel(); else pelPrint(); return; }
     if (!b) return;
     e.preventDefault(); if (m) m.open = false;
     if (b.dataset.rk === 'xlsx') rekapExcel(); else rekapPrint();
