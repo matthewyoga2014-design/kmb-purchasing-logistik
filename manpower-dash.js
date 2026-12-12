@@ -245,7 +245,7 @@
   const RK_ST = { 'Tidak Lolos': 'Tidak Lolos', 'Mundur': 'Mundur', 'No Response': 'No Response', 'Menolak OL': 'Menolak Offering Letter', 'Hold': 'Hold' };
   function rkStep(c) {
     let k = -1; (Array.isArray(c.dates) ? c.dates : []).forEach((d, i) => { if (d) k = i; });
-    return k >= 0 ? RK_STEP[k] : c.scr ? 'Screening CV' : 'Berkas Lamaran / CV';
+    return k >= 0 ? RK_STEP[k] : 'Screening CV';   // CV masuk / sudah discreening → masih proses Screening CV
   }
   // format: Nama - Tahap terakhir - Keterangan (keterangan kosong → cukup sampai tahap)
   // format: Nama - Tahap terakhir - Keterangan (keterangan kosong → cukup sampai tahap)
@@ -285,7 +285,7 @@
   // opsi Rekap: tampilkan pelamar tidak aktif (dicoret) atau hanya yang aktif — diingat per browser
   const RKO = { inact: () => { try { return localStorage.getItem('rk-inact') !== '0'; } catch (e) { return true; } }, set: (v) => { try { localStorage.setItem('rk-inact', v ? '1' : '0'); } catch (e) {} } };
   // Ringkasan pelamar AKTIF per tahap (pelamar di posisi open; Diterima tidak dihitung)
-  const RK_TH = ['Berkas Lamaran / CV', 'Screening CV'].concat(RK_STEP);
+  const RK_TH = ['Screening CV'].concat(RK_STEP);
   function rkStat(d) {
     const n = {}; RK_TH.forEach((k) => { n[k] = 0; }); let hold = 0;
     ((d && d.positions) || []).forEach((p) => {
@@ -325,8 +325,9 @@
       const lines = [...act, ...fail].map(rkLine);
       if (vac && hold) { r.hold.push({ ptk: ptkOf(p), lines }); return; }
       if (vac && !act.length && !String(p.ket || '').trim()) { r.src.push({ ptk: ptkOf(p), lines }); return; }
-      const lbl = vac ? (ptkOf(p) ? 'Vacant' : '') : nm + ' (diganti)' + (hold ? ' · HOLD' : '');
-      r.pos.push((lbl ? [{ k: 'lbl', t: lbl, ptk: ptkOf(p) }] : []).concat(hold && !vac ? [{ k: 'hold', t: 'HOLD - rekrutmen ditunda' }] : []).concat(act.length || fail.length ? lines : [{ k: 'plain', t: String(p.ket || '').trim() || 'Sourcing kandidat' }]));
+      // posisi vacant: cukup nomor PTK (tulisan "Vacant" sudah ada di kolom Nama)
+      const head = vac ? (ptkOf(p) ? [{ k: 'plain', t: ptkOf(p) }] : []) : [{ k: 'lbl', t: nm + ' (diganti)' + (hold ? ' · HOLD' : ''), ptk: ptkOf(p) }];
+      r.pos.push(head.concat(hold && !vac ? [{ k: 'hold', t: 'HOLD - rekrutmen ditunda' }] : []).concat(act.length || fail.length ? lines : [{ k: 'plain', t: String(p.ket || '').trim() || 'Sourcing kandidat' }]));
     });
     const ptks = (L) => [...new Set(L.map((x) => x.ptk).filter(Boolean))].join(', ');
     return [...m.values()].map((r, i) => ({ r, i, k: rkRank(r.j) })).sort((a, b) => a.k - b.k || a.i - b.i).map(({ r }) => {

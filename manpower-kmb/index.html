@@ -861,8 +861,8 @@ const STAGE_SHORT = ['Sourcing', 'Psikotes', 'Interview User', 'Offering', 'MCU'
 const STAGE_TIP = ['Sourcing Pelamar', 'Psikologi Test', 'Interview User', 'Offering Letter', 'MCU', 'FU MCU', 'On Site', 'Induksi', 'Hired (PTK close bulan ini)'];
 const STAGE_PCT = [0, 25, 40, 55, 70, 80, 95, 100];
 // Screening CV = tahap setelah lamaran/CV, sebelum Psikologi Test (tanggal di c.scr, berkas files.scr)
-function cLbl(c) { return (Number(c.stage) || 0) === 0 && c.scr ? 'SCREENING CV' : STAGE_UP[c.stage]; }
-function cPct(c) { return (Number(c.stage) || 0) === 0 && c.scr ? 12 : STAGE_PCT[c.stage]; }
+function cLbl(c) { return (Number(c.stage) || 0) === 0 ? 'SCREENING CV' : STAGE_UP[c.stage]; }   // pelamar baru masuk (CV) = proses Screening CV
+function cPct(c) { return (Number(c.stage) || 0) === 0 ? 12 : STAGE_PCT[c.stage]; }
 const MONTHS = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
 const MONTHS_L = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
 const DAYS_L = ['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
@@ -1833,7 +1833,7 @@ function candStatusText(c, p) {
   const s = c.stage ?? stageIdx(p);
   if (c.st === 'ok') return 'Diterima';
   if (c.st === 'no') return `${c.status || 'Tidak Lolos'} • Tidak Aktif`;
-  const scr = s === 0 && c.scr;
+  const scr = s === 0;   // pelamar baru (CV masuk) = proses Screening CV
   return `${c.st === 'hd' ? 'Hold' : 'Aktif'} • ${scr ? 'SCREENING CV' : STAGE_UP[s]} ${scr ? 12 : STAGE_PCT[s]}%`;
 }
 const inFlight = (c) => c.st === 'pr' || c.st === 'hd' || c.status === 'No Response';
@@ -4779,7 +4779,7 @@ try { const f = sessionStorage.getItem('mp5-flash'); if (f) { sessionStorage.rem
   }, true);
   try { after(); } catch (e) {}
 })();
-</script><!--/permx--><script src="../spreadsheet-inline.js?v=20261125c"></script><script src="../unit-population-detail.js?v=20261123k"></script><script src="../mp-private.js?v=20261207c"></script><script src="../mp-cols.js?v=20261207c"></script><script src="../activity-log.js?v=20261123k" data-kind="manpower"></script><script src="../otp-login.js?v=20261123k"></script><script src="../form-data-karyawan.js?v=20261123k"></script><script src="../candidate-resume.js?v=20261123k"></script><script src="../manpower-dash.js?v=20261212a"></script><script id="portal-name-sync">
+</script><!--/permx--><script src="../spreadsheet-inline.js?v=20261125c"></script><script src="../unit-population-detail.js?v=20261123k"></script><script src="../mp-private.js?v=20261207c"></script><script src="../mp-cols.js?v=20261207c"></script><script src="../activity-log.js?v=20261123k" data-kind="manpower"></script><script src="../otp-login.js?v=20261123k"></script><script src="../form-data-karyawan.js?v=20261123k"></script><script src="../candidate-resume.js?v=20261123k"></script><script src="../manpower-dash.js?v=20261212b"></script><script id="portal-name-sync">
 // Nama portal mengikuti "Edit nama portal" di Monitoring MPP Achievement (tabel portal_display_settings).
 (function () {
   var KEY = 'portal-name:' + 'kmb';
