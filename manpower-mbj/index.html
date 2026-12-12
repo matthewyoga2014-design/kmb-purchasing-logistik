@@ -858,7 +858,7 @@ const STAGE_SHORT = ['Sourcing', 'Psikotes', 'Interview User', 'Offering', 'MCU'
 const STAGE_TIP = ['Sourcing Pelamar', 'Psikologi Test', 'Interview User', 'Offering Letter', 'MCU', 'FU MCU', 'On Site', 'Induksi', 'Hired (PTK close bulan ini)'];
 const STAGE_PCT = [0, 25, 40, 55, 70, 80, 95, 100];
 // Screening CV = tahap setelah lamaran/CV, sebelum Psikologi Test (tanggal di c.scr, berkas files.scr)
-function cLbl(c) { return (Number(c.stage) || 0) === 0 ? 'SCREENING CV' : STAGE_UP[c.stage]; }   // pelamar baru masuk (CV) = proses Screening CV
+function cLbl(c) { return (Number(c.stage) || 0) === 0 ? 'SELEKSI BERKAS' : STAGE_UP[c.stage]; }   // pelamar baru masuk (CV) = proses Seleksi Berkas
 function cPct(c) { return (Number(c.stage) || 0) === 0 ? 12 : STAGE_PCT[c.stage]; }
 const MONTHS = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
 const MONTHS_L = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
@@ -1830,16 +1830,18 @@ function candStatusText(c, p) {
   const s = c.stage ?? stageIdx(p);
   if (c.st === 'ok') return 'Diterima';
   if (c.st === 'no') return `${c.status || 'Tidak Lolos'} • Tidak Aktif`;
-  const scr = s === 0;   // pelamar baru (CV masuk) = proses Screening CV
-  return `${c.st === 'hd' ? 'Hold' : 'Aktif'} • ${scr ? 'SCREENING CV' : STAGE_UP[s]} ${scr ? 12 : STAGE_PCT[s]}%`;
+  const scr = s === 0;   // pelamar baru (CV masuk) = proses Seleksi Berkas
+  return `${c.st === 'hd' ? 'Hold' : 'Aktif'} • ${scr ? 'SELEKSI BERKAS' : STAGE_UP[s]} ${scr ? 12 : STAGE_PCT[s]}%`;
 }
 const inFlight = (c) => c.st === 'pr' || c.st === 'hd' || c.status === 'No Response';
 // Progress posisi = tahap terakhir yang sudah diisi, baik di data posisi maupun di pelamar yang masih aktif / diterima (walau berkas belum diupload)
 function progIdx(p) { let k = stageIdx(p); try { const occ = isVacant(p) ? '' : normName(p.nama); candidates(p).forEach((c) => { if (c.st !== 'no' && !c.fromHist && !(occ && normName(c.name) === occ)) k = Math.max(k, Math.min(7, Number(c.stage) || 0)); }); } catch (e) {} return k; }
 // Label progress di tabel MPP: posisi terisi tanpa PTK / PTK close = TERPENUHI; vacant tanpa PTK & tanpa progres = BELUM ADA PTK
+function hasActCand(p) { try { const occ = isVacant(p) ? '' : normName(p.nama); return candidates(p).some((c) => (c.st === 'pr' || c.st === 'hd') && !c.fromHist && !(occ && normName(c.name) === occ)); } catch (e) { return false; } }
 function progView(p, si) {
   if (hasPTK(p) ? /close/i.test(p.status || '') : !isVacant(p)) return { pct: 100, lbl: 'TERPENUHI', cls: 'done' };
   if (!hasPTK(p) && !si) return { pct: 0, lbl: 'BELUM ADA KEPUTUSAN', cls: 'none' };
+  if (!si && hasActCand(p)) return { pct: 12, lbl: 'SELEKSI BERKAS', cls: '' };   // sudah ada pelamar aktif (CV masuk) → Seleksi Berkas; Sourcing hanya bila belum ada pelamar
   return { pct: STAGE_PCT[si], lbl: STAGE_UP[si], cls: '' };
 }
 function topStage(p) { const a = candidates(p).filter((c) => c.st === 'pr' || c.st === 'hd'); return a.length ? Math.max(...a.map((c) => c.stage)) : stageIdx(p); }
@@ -1977,7 +1979,7 @@ function openCands(idx) {
   CANDS_FOR = idx; FORM = null;
   const p = DATA.positions[idx], cs = candidates(p), hi = topStage(p);
   document.getElementById('dialog').innerHTML = `<div class="cm-h"><h2 id="mTitle">Pelamar — ${esc(p.jabatan)} (${isVacant(p) ? 'Vacant' : esc(p.nama)} #${p.no})</h2><button type="button" class="x" id="mClose" aria-label="Tutup">×</button></div>
-    <div class="cm-sum"><div><b>${cs.length} pelamar</b><span>Progress tertinggi ${STAGE_UP[hi]} (${STAGE_PCT[hi]}%)</span></div>${CAN_EDIT ? '<button type="button" class="btn btn-y" id="addCand">+ Tambah Pelamar</button>' : ''}</div>
+    <div class="cm-sum"><div><b>${cs.length} pelamar</b><span>Progress tertinggi ${!hi && hasActCand(p) ? 'SELEKSI BERKAS (12%)' : `${STAGE_UP[hi]} (${STAGE_PCT[hi]}%)`}</span></div>${CAN_EDIT ? '<button type="button" class="btn btn-y" id="addCand">+ Tambah Pelamar</button>' : ''}</div>
     <div class="cm-list">${cs.map((c, ci) => `<div class="cc"><div class="cc-h"><div><b>${esc(c.name)}</b> <button type="button" class="rs-btn" data-resume="${idx}:${c.fromHist || c.ci == null ? '' : c.ci}:${encodeURIComponent(c.name || '')}">Resume</button><div class="cc-meta"><span class="hs ${C_BADGE[c.status] || 'no'}">${esc(c.status)}</span><span>${esc(c.sumber || 'Sumber belum diisi')}</span>${c.fromHist ? '<span class="hs hist">riwayat</span>' : ''}</div></div>
       ${CAN_EDIT && !c.fromHist ? `<div class="acts"><button type="button" class="btn btn-g btn-sm" data-ecand="${ci}">Edit</button><button type="button" class="btn btn-g btn-sm red" data-dcand="${ci}">Hapus</button></div>` : ''}</div>
       <div class="cc-pg"><span class="tr"><i style="width:${cPct(c)}%"></i></span><b>${cPct(c)}%</b><span>${cLbl(c)}</span></div>
@@ -2313,7 +2315,7 @@ function openCands(idx) {
   const p = DATA.positions[idx], cs = candidates(p), hi = topStage(p);
   const dl = (c) => { const parts = []; if (c.apply) parts.push(`Lamaran ${fmt(c.apply)}`); if (c.scr) parts.push(`Screening CV ${fmt(c.scr)}`); (c.dates || []).forEach((d, i) => { if (d) parts.push(`${STAGE_SHORT[i + 1]} ${isDate(d) ? fmt(d) : esc(d)}`); }); return parts.length ? `<div class="cc-dates">${parts.join(' • ')}</div>` : ''; };
   document.getElementById('dialog').innerHTML = `<div class="cm-h"><h2 id="mTitle">Pelamar — ${esc(p.jabatan)} (${isVacant(p) ? 'Vacant' : esc(p.nama)} #${p.no})</h2><button type="button" class="x" id="mClose" aria-label="Tutup">×</button></div>
-    <div class="cm-sum"><div><b>${cs.length} pelamar</b><span>Progress tertinggi ${STAGE_UP[hi]} (${STAGE_PCT[hi]}%)</span></div>${CAN_EDIT ? '<button type="button" class="btn btn-y" id="addCand">+ Tambah Pelamar</button>' : ''}</div>
+    <div class="cm-sum"><div><b>${cs.length} pelamar</b><span>Progress tertinggi ${!hi && hasActCand(p) ? 'SELEKSI BERKAS (12%)' : `${STAGE_UP[hi]} (${STAGE_PCT[hi]}%)`}</span></div>${CAN_EDIT ? '<button type="button" class="btn btn-y" id="addCand">+ Tambah Pelamar</button>' : ''}</div>
     <div class="cm-list">${cs.map((c) => `<div class="cc"><div class="cc-h"><div><b>${esc(c.name)}</b> <button type="button" class="rs-btn" data-resume="${idx}:${c.fromHist || c.ci == null ? '' : c.ci}:${encodeURIComponent(c.name || '')}">Resume</button><div class="cc-meta"><span class="hs ${C_BADGE[c.status] || 'no'}">${esc(c.status)}</span><span>${esc(c.sumber || 'Sumber belum diisi')}</span>${c.fromHist ? '<span class="hs hist">riwayat</span>' : ''}</div></div>
       ${CAN_EDIT && !c.fromHist ? `<div class="acts"><button type="button" class="btn btn-g btn-sm" data-ecand="${c.ci}">Edit</button><button type="button" class="btn btn-g btn-sm red" data-dcand="${c.ci}">Hapus</button></div>` : ''}</div>
       <div class="cc-pg"><span class="tr"><i style="width:${cPct(c)}%"></i></span><b>${cPct(c)}%</b><span>${cLbl(c)}</span></div>
@@ -4776,7 +4778,7 @@ try { const f = sessionStorage.getItem('mp5-flash'); if (f) { sessionStorage.rem
   }, true);
   try { after(); } catch (e) {}
 })();
-</script><!--/permx--><script src="../spreadsheet-inline.js?v=20261125c"></script><script src="../unit-population-detail.js?v=20261123k"></script><script src="../mp-private.js?v=20261207c"></script><script src="../mp-cols.js?v=20261207c"></script><script src="../activity-log.js?v=20261123k" data-kind="manpower"></script><script src="../otp-login.js?v=20261123k"></script><script src="../form-data-karyawan.js?v=20261123k"></script><script src="../candidate-resume.js?v=20261123k"></script><script src="../manpower-dash.js?v=20261212b"></script><script id="portal-name-sync">
+</script><!--/permx--><script src="../spreadsheet-inline.js?v=20261125c"></script><script src="../unit-population-detail.js?v=20261123k"></script><script src="../mp-private.js?v=20261207c"></script><script src="../mp-cols.js?v=20261207c"></script><script src="../activity-log.js?v=20261123k" data-kind="manpower"></script><script src="../otp-login.js?v=20261123k"></script><script src="../form-data-karyawan.js?v=20261123k"></script><script src="../candidate-resume.js?v=20261123k"></script><script src="../manpower-dash.js?v=20261212c"></script><script id="portal-name-sync">
 // Nama portal mengikuti "Edit nama portal" di Monitoring MPP Achievement (tabel portal_display_settings).
 (function () {
   var KEY = 'portal-name:' + 'mbj';
@@ -4824,7 +4826,7 @@ try { const f = sessionStorage.getItem('mp5-flash'); if (f) { sessionStorage.rem
 <script>window.KTA_SYSTEM_LINKS = { repo: 'matthewyoga2014-design/kmb-purchasing-logistik', path: 'manpower-mbj/index.html', supabase: 'https://supabase.com/dashboard/project/yoviojbfyvgpllxisjvy', script: 'https://script.google.com/d/1Wvtoe-H4gmyVkA-UDI2g0A19dLa1EjKvMjLmtTl7ktsGJ-zDGymcb-Fx/edit', drive: 'https://drive.google.com/drive/folders/11RTwJfP21J8Yna8_jQg_CeqCATwi5UcG' };</script>
 <script src="../kta-ops.js?v=20261123k"></script>
 <script src="../kta-approval.js?v=20261205a"></script>
-<script src="../print-pilih.js?v=20261123s"></script><script src="../mp-kontrak.js?v=20261208b"></script><script src="../mp-grafik.js?v=20261206f"></script>
+<script src="../print-pilih.js?v=20261123s"></script><script src="../mp-kontrak.js?v=20261208b"></script><script src="../mp-grafik.js?v=20261212c"></script>
 <script>/* Pilihan Print: sheet ini / keseluruhan */
 (function () {
   if (!window.PrintPilih) return;
