@@ -257,8 +257,8 @@
     if (!note && st && st !== 'Aktif' && st !== 'Diterima') note = RK_ST[st] || st;
     if (!note && st === 'Diterima') note = 'Diterima';
     let step = rkStep(c);
-    // tanggal tahap sudah diisi & pelamar masih aktif = lolos tahap itu (tahap seleksi saja; Offering Letter / On Site / Induksi tetap)
-    if (rkActive(c) && st !== 'Diterima' && RK_LOLOS.has(step)) step = 'Lolos ' + step;
+    // tanggal tahap sudah diisi & pelamar masih aktif = lolos tahap itu (tahap seleksi saja; Offering Letter / On Site / Induksi tidak)
+    if (!note && rkActive(c) && st !== 'Diterima' && RK_LOLOS.has(step)) note = 'Lolos ' + step;   // Nama - Tahap - Keterangan (tanpa catatan → "Lolos <tahap>")
     return { k: rkActive(c) ? 'act' : 'cx', t: [c.name, step, note].filter(Boolean).join(' - ') };
   }
   function rkKet(p) {
