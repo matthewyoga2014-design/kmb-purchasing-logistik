@@ -238,7 +238,7 @@
     const kchip = (k, l) => `<button type="button" class="actk ${k ? KIND[k].c : ''}" data-actkind="${k}" aria-pressed="${A.kind === k}">${k ? '<i></i>' : ''}${l}</button>`;
     const tools = `<div class="actbar">
       <input type="search" id="actQ" placeholder="Cari nama unit, karyawan, atau orang yang mengubah" value="${esc(A.q)}" aria-label="Cari aktivitas">
-      <select id="actApp" aria-label="Web"><option value="">Semua web</option>${Object.entries(Object.assign({}, APPS, Object.fromEntries((window.KTA_APPS || []).filter((r) => !APPS[r.app_id]).map((r) => [r.app_id, r.portal])))).map(([k, l]) => `<option value="${k}" ${A.app === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+      <select id="actApp" aria-label="Web"><option value="">Semua web</option>${Object.entries(Object.assign({}, APPS, Object.fromEntries((window.KTA_APPS || []).filter((r) => !APPS[r.app_id]).map((r) => [r.app_id, r.portal])))).filter(([k]) => !(window.KTA_APPS || []).length || k === A.app || window.KTA_APPS.some((r) => r.app_id === k)).map(([k, l]) => `<option value="${k}" ${A.app === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
       <select id="actWho" aria-label="Orang"><option value="">Semua orang</option>${people.map((p) => `<option value="${esc(p)}" ${A.who === p ? 'selected' : ''}>${esc(p)}${cnt[p] ? '' : ' · belum ada aktivitas'}</option>`).join('')}</select>
       <button type="button" class="btn btn-g" id="actRefresh">${A.loading ? 'Memuat…' : 'Muat ulang'}</button>
     </div>
