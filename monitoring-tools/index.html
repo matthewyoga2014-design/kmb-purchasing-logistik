@@ -217,13 +217,13 @@ function pDash(){
   const allocs=[...new Set(D.tools.map(t=>t.alloc))].sort();
   const alloc=allocs.map(a=>{const st=toolStats(D.tools.filter(t=>t.alloc===a));return`<tr><td><b>${esc(a==="-"?"Tanpa alokasi":a)}</b></td><td class="n">${fmtN(st.got)} / ${fmtN(st.plan)}</td><td style="min-width:140px">${pctCell(st.pct)}</td></tr>`}).join("");
   $("main").innerHTML=head("Dashboard","Pemenuhan Tools &amp; Stok Consumable",D.guest?"Data jobsite yang dibagikan ke link ini":"Semua jobsite · diperbarui otomatis tiap menit")+
-  `<div class="kpis"><div class="kpi"><small>Pemenuhan tools</small><b>${all.pct.toFixed(0)}%</b><span>${fmtN(all.got)} dari ${fmtN(all.plan)} unit plan</span></div>
+  `<div class="kpis"><div class="kpi"><small>Pemenuhan tools</small><b>${all.pct.toFixed(0)}%</b><span>stok ${fmtN(all.got)} dari ${fmtN(all.plan)} unit plan</span></div>
    <div class="kpi"><small>Tools belum terpenuhi</small><b>${all.open+all.del}</b><span>${all.open} Open · ${all.del} Delivery</span></div>
    <div class="kpi"><small>Consumable perlu perhatian</small><b>${low.length}</b><span>habis / di bawah stok minimum</span></div>
    <div class="kpi"><small>Jobsite belum update &gt; 7 hari</small><b style="color:${stale.length?"var(--bad)":"var(--ok)"}">${stale.length}</b><span>${stale.length?esc(stale.map(s=>s.name).join(", ")):"Semua jobsite up to date"}</span></div></div>
   <div class="card"><h2>Per jobsite</h2><div class="tw"><table><thead><tr><th>Jobsite</th><th>% Tools</th><th class="n">Open</th><th class="n">Delivery</th><th class="n">Close</th><th class="n">Item consumable</th><th class="n">Perlu order</th><th>Update terakhir</th><th></th></tr></thead><tbody>${rows||'<tr><td colspan="9" class="empty">Belum ada jobsite.</td></tr>'}</tbody></table></div>
-  <p class="small muted" style="margin:8px 0 0">% Tools = jumlah unit yang sudah ada (maks. sebanyak plan) dibagi total unit plan. Update terakhir dihitung dari input tools, consumable, atau stock opname terakhir di jobsite itu.</p></div>
-  <div class="grid2"><div class="card"><h2>Pemenuhan per alokasi</h2><div class="tw"><table><thead><tr><th>Alokasi</th><th class="n">Ada / Plan</th><th>%</th></tr></thead><tbody>${alloc||'<tr><td colspan="3" class="empty">-</td></tr>'}</tbody></table></div></div>
+  <p class="small muted" style="margin:8px 0 0">% Tools = stok tools di site (maks. sebanyak plan) dibagi total unit plan. Update terakhir dihitung dari input tools, consumable, atau stock opname terakhir di jobsite itu.</p></div>
+  <div class="grid2"><div class="card"><h2>Pemenuhan per alokasi</h2><div class="tw"><table><thead><tr><th>Alokasi</th><th class="n">Stok / Plan</th><th>%</th></tr></thead><tbody>${alloc||'<tr><td colspan="3" class="empty">-</td></tr>'}</tbody></table></div></div>
   <div class="card"><h2>Consumable perlu order</h2>${low.length?`<div class="tw"><table><thead><tr><th>Item</th><th>Jobsite</th><th class="n">Stok</th><th class="n">Min</th></tr></thead><tbody>${low.slice(0,15).map(c=>`<tr><td>${esc(c.name)} <span class="muted small">${c.location}</span></td><td>${esc(siteName(c.site_id))}</td><td class="n">${fmtN(c.qty)} ${esc(c.unit)}</td><td class="n">${fmtN(c.min_qty)}</td></tr>`).join("")}</tbody></table></div>${low.length>15?`<p class="small muted">+${low.length-15} item lain di menu Consumable</p>`:""}`:`<p class="muted">Tidak ada item di bawah stok minimum.${D.cons.some(c=>c.min_qty==null)?" Isi stok minimum di menu Consumable agar peringatan ini bekerja.":""}</p>`}</div></div>`;
   document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>{const [p,s]=b.dataset.go.split("/");go(p,s)});
 }
@@ -241,10 +241,10 @@ function pTools(){
    <select id="fa"><option value="">Semua alokasi</option>${allocs.map(a=>`<option ${ui.alloc===a?"selected":""}>${esc(a)}</option>`).join("")}</select>
    <select id="ft"><option value="">Semua type</option>${types.map(a=>`<option ${ui.type===a?"selected":""}>${esc(a)}</option>`).join("")}</select>
    <select id="fs"><option value="">Semua status</option>${["Open","Delivery","Close"].map(a=>`<option ${ui.status===a?"selected":""}>${a}</option>`).join("")}</select></div>
-   <div class="tw"><table><thead><tr><th class="n">No</th><th>Nama tools</th>${ui.site?"":"<th>Jobsite</th>"}<th>Type</th><th>Alokasi</th><th>Spec / merk</th><th class="n">Plan</th><th class="n">Ada</th><th class="n">Kurang</th><th>Status</th><th>Remarks</th><th>Update</th></tr></thead><tbody>
-   ${list.map(t=>{const k=Math.max(0,num(t.qty_plan)-num(t.qty_actual));return`<tr class="${canEdit()?"click":""}" data-t="${t.id}"><td class="n muted">${t.no??""}</td><td><b>${esc(t.name)}</b></td>${ui.site?"":`<td>${esc(siteName(t.site_id))}</td>`}<td>${esc(t.type)}</td><td>${esc(t.alloc)}</td><td>${esc(t.spec||"")}</td><td class="n">${fmtN(t.qty_plan)}</td><td class="n">${fmtN(t.qty_actual)}</td><td class="n">${k?`<b style="color:var(--bad)">${fmtN(k)}</b>`:"0"}</td><td>${statusBadge(t.status)}${t.eta?`<div class="small muted">ETA ${fmtD(t.eta,false)}</div>`:""}</td><td class="small">${esc(t.remarks||"")}</td><td class="small muted" style="white-space:nowrap">${fmtD(t.updated_at)}<br>${esc((t.updated_by||"").slice(0,28))}</td></tr>`}).join("")||`<tr><td colspan="12" class="empty">Tidak ada tools${base.length?" yang cocok dengan filter":" untuk jobsite ini"}.</td></tr>`}
-   </tbody></table></div>${canEdit()?'<p class="small muted" style="margin:0">Klik baris untuk mengupdate jumlah yang sudah ada, status, atau remarks. Status otomatis <b>Close</b> bila jumlah ada ≥ plan.</p>':""}</div>
-   <div class="card"><h2>Rekap per alokasi &amp; type</h2><div class="tw"><table><thead><tr><th>Alokasi</th><th>Type</th><th class="n">Plan (unit)</th><th class="n">Ada (unit)</th><th>%</th></tr></thead><tbody>${sum||'<tr><td colspan="5" class="empty">-</td></tr>'}</tbody></table></div></div>`;
+   <div class="tw"><table><thead><tr><th class="n">No</th><th>Nama tools</th>${ui.site?"":"<th>Jobsite</th>"}<th>Type</th><th>Alokasi</th><th>Spec / merk</th><th class="n">Plan</th><th class="n">Stok</th><th class="n">Kurang</th><th>Status</th><th>Remarks</th></tr></thead><tbody>
+   ${list.map(t=>{const k=Math.max(0,num(t.qty_plan)-num(t.qty_actual));return`<tr class="${canEdit()?"click":""}" data-t="${t.id}"><td class="n muted">${t.no??""}</td><td><b>${esc(t.name)}</b></td>${ui.site?"":`<td>${esc(siteName(t.site_id))}</td>`}<td>${esc(t.type)}</td><td>${esc(t.alloc)}</td><td>${esc(t.spec||"")}</td><td class="n">${fmtN(t.qty_plan)}</td><td class="n">${fmtN(t.qty_actual)}</td><td class="n">${k?`<b style="color:var(--bad)">${fmtN(k)}</b>`:"0"}</td><td>${statusBadge(t.status)}${t.eta?`<div class="small muted">ETA ${fmtD(t.eta,false)}</div>`:""}</td><td class="small">${esc(t.remarks||"")}</td></tr>`}).join("")||`<tr><td colspan="11" class="empty">Tidak ada tools${base.length?" yang cocok dengan filter":" untuk jobsite ini"}.</td></tr>`}
+   </tbody></table></div>${canEdit()?'<p class="small muted" style="margin:0">Klik baris untuk mengupdate stok, status, atau remarks. Status otomatis <b>Close</b> bila stok ≥ plan.</p>':""}</div>
+   <div class="card"><h2>Rekap per alokasi &amp; type</h2><div class="tw"><table><thead><tr><th>Alokasi</th><th>Type</th><th class="n">Plan (unit)</th><th class="n">Stok (unit)</th><th>%</th></tr></thead><tbody>${sum||'<tr><td colspan="5" class="empty">-</td></tr>'}</tbody></table></div></div>`;
   bindChips("data-site",v=>{ui.site=v;ui.alloc=ui.type="";go("tools",v)});
   const fq=$("fq");fq.oninput=()=>{ui.q=fq.value;const pos=fq.selectionStart;pTools();const n=$("fq");n.focus();n.setSelectionRange(pos,pos)};
   $("fa").onchange=e=>{ui.alloc=e.target.value;pTools()};$("ft").onchange=e=>{ui.type=e.target.value;pTools()};$("fs").onchange=e=>{ui.status=e.target.value;pTools()};
@@ -264,11 +264,11 @@ function toolForm(t){
    <div class="row2"><label class="f">Spec / merk<input id="tSpec" value="${esc(t?.spec||"")}"></label><label class="f">No urut<input id="tNo" type="number" value="${t?.no??""}"></label></div>
    <label class="f">Qty plan<input id="tPlan" type="number" min="0" step="any" value="${t?fmtPlain(t.qty_plan):1}"></label>`
    :`<div><b>${esc(t.name)}</b><div class="small muted">${esc(siteName(t.site_id))} · ${esc(t.type)} · ${esc(t.alloc)} · Plan ${fmtN(t.qty_plan)}</div></div>`}
-   <div class="row2"><label class="f">Jumlah yang sudah ada di site<input id="tAct" type="number" min="0" step="any" value="${t?fmtPlain(t.qty_actual):0}"></label>
+   <div class="row2"><label class="f">Stok di site<input id="tAct" type="number" min="0" step="any" value="${t?fmtPlain(t.qty_actual):0}"></label>
    <label class="f">Status<select id="tSt">${["Open","Delivery","Close"].map(s=>`<option ${t?.status===s?"selected":""}>${s}</option>`).join("")}</select></label></div>
    <label class="f" id="tEtaW">ETA tiba di site<input id="tEta" type="date" value="${t?.eta||""}"></label>
    <label class="f">Remarks<textarea id="tRem" rows="2">${esc(t?.remarks||"")}</textarea></label>
-   <p class="small muted" style="margin:0">Status otomatis Close bila jumlah ada ≥ plan. Pilih Delivery bila barang sedang dikirim.</p>`,
+   <p class="small muted" style="margin:0">Status otomatis Close bila stok ≥ plan. Pilih Delivery bila barang sedang dikirim.</p>`,
    async()=>{const row={id:t?.id||null,qty_actual:$("tAct").value,status:$("tSt").value,eta:$("tSt").value==="Delivery"?$("tEta").value:"",remarks:$("tRem").value.trim()};
      if(full)Object.assign(row,{site_id:$("tSite").value,name:$("tName").value.trim(),type:$("tType").value.trim(),alloc:$("tAlloc").value.trim().toUpperCase(),spec:$("tSpec").value.trim(),no:$("tNo").value,qty_plan:$("tPlan").value});
      if(full&&!row.name)throw new Error("Nama tools wajib diisi");
@@ -425,8 +425,8 @@ async function buildWorkbook(ExcelJS){
 
   /* Rekap */
   const rk=wb.addWorksheet("Rekap",{views:[{showGridLines:false}]});
-  title(rk,"REKAP MONITORING TOOLS & CONSUMABLE","Per "+tgl+" · % pemenuhan = unit ada (maks. sebanyak plan) ÷ unit plan",10);
-  header(rk,4,1,["NO","JOBSITE","PIC","TOOLS PLAN (UNIT)","TOOLS ADA (UNIT)","% PEMENUHAN","OPEN","DELIVERY","CLOSE","CONSUMABLE PERLU ORDER","UPDATE TERAKHIR"],"FF00B0F0");
+  title(rk,"REKAP MONITORING TOOLS & CONSUMABLE","Per "+tgl+" · % pemenuhan = stok (maks. sebanyak plan) ÷ unit plan",10);
+  header(rk,4,1,["NO","JOBSITE","PIC","TOOLS PLAN (UNIT)","TOOLS STOK (UNIT)","% PEMENUHAN","OPEN","DELIVERY","CLOSE","CONSUMABLE PERLU ORDER","UPDATE TERAKHIR"],"FF00B0F0");
   let r=5;D.sites.forEach((s,i)=>{const ts=toolStats(D.tools.filter(t=>t.site_id===s.id));const low=D.cons.filter(c=>c.site_id===s.id&&consState(c)[2]<=1).length;
     cell(rk,r,1,i+1,{h:"center"});cell(rk,r,2,s.name,{font:{bold:true}});cell(rk,r,3,s.pic||"");cell(rk,r,4,ts.plan,{h:"center"});cell(rk,r,5,ts.got,{h:"center"});
     const p=cell(rk,r,6,ts.plan?ts.got/ts.plan:null,{h:"center",fmt:"0%"});if(ts.plan)pctFill(p,ts.got/ts.plan);
@@ -442,7 +442,7 @@ async function buildWorkbook(ExcelJS){
   for(const s of D.sites){const list=D.tools.filter(t=>t.site_id===s.id).sort((a,b)=>(a.no??999)-(b.no??999)||a.name.localeCompare(b.name));if(!list.length)continue;
     const ws=wb.addWorksheet(sheetName("Tools",s.name),{views:[{state:"frozen",ySplit:4,showGridLines:false}]});
     title(ws,"TOOLS ASET OPERASIONAL PLANT SITE "+s.name.toUpperCase(),"Per "+tgl+(s.pic?" · PIC: "+s.pic:""),10);
-    header(ws,4,1,["NO","NAMA TOOLS","TYPE","ALOCATION","QTY PLAN","QTY ADA","KURANG","SPEC./ MERK","STATUS","REMARKS"],"FFFFFF00");
+    header(ws,4,1,["NO","NAMA TOOLS","TYPE","ALOCATION","QTY PLAN","STOK","KURANG","SPEC./ MERK","STATUS","REMARKS"],"FFFFFF00");
     let r=5;list.forEach((t,i)=>{const k=Math.max(0,num(t.qty_plan)-num(t.qty_actual));
       cell(ws,r,1,i+1,{h:"center"});cell(ws,r,2,t.name,{wrap:true});cell(ws,r,3,t.type);cell(ws,r,4,t.alloc==="-"?"":t.alloc);cell(ws,r,5,num(t.qty_plan),{h:"center"});cell(ws,r,6,num(t.qty_actual),{h:"center"});
       cell(ws,r,7,k,{h:"center",font:k?{bold:true,color:{argb:"FF9C0006"}}:{}});cell(ws,r,8,t.spec||"",{h:"center"});cell(ws,r,9,t.status,{st:true});
