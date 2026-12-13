@@ -430,25 +430,26 @@
       const hold = /^hold$/i.test(String(p.status || '').trim());
       const open = vac || /^(open|continue|hold)$/i.test(String(p.status || '').trim());   // vacant, atau masih terisi tapi posisi open/hold (mau diganti)
       if (!vac) r.act++;
-      if (!vac) (open ? r.repl : r.filled).push(nm + (typeof mtSuffix === 'function' ? mtSuffix(p) : ''));
+      // yang terisi (termasuk yang akan diganti) ditulis di "Terisi:"; yang akan diganti diberi status "Akan diganti"
+      if (!vac) { r.filled.push(nm + (typeof mtSuffix === 'function' ? mtSuffix(p) : '') + (open ? (hold ? ' - Akan diganti (HOLD)' : ' - Akan diganti') : '')); if (open) r.repl.push(nm); }
       if (!open) return;
-      const cs = (Array.isArray(p.cands) ? p.cands : []).filter((c) => c && c.name);
+      const occ = vac ? '' : nm.toLowerCase().replace(/\s+/g, ' ');
+      const cs = (Array.isArray(p.cands) ? p.cands : []).filter((c) => c && c.name && !(occ && String(c.name).toLowerCase().replace(/\s+/g, ' ').trim() === occ));   // pemegang posisi sekarang bukan pelamar
       const act = cs.filter(rkActive), fail = RKO.inact() ? cs.filter((c) => !rkActive(c)) : [];
       const lines = [...act, ...fail].map(rkLine);
-      if (vac && hold) { r.hold.push({ ptk: ptkOf(p), lines }); return; }
+      if (hold) { r.hold.push({ ptk: ptkOf(p), lines }); return; }
       // Keterangan manual hanya dipakai bila posisi belum punya data pelamar sama sekali; bila ada pelamar tapi tak ada yang aktif → Sourcing kandidat
       const ketM = cs.length ? '' : String(p.ket || '').trim();
-      if (vac && !act.length && !ketM) { r.src.push({ ptk: ptkOf(p), lines }); return; }
+      if (!act.length && !ketM) { r.src.push({ ptk: ptkOf(p), lines }); return; }
       // posisi vacant: cukup nomor PTK (tulisan "Vacant" sudah ada di kolom Nama)
-      const head = vac ? (ptkOf(p) ? [{ k: 'plain', t: ptkOf(p) }] : []) : [{ k: 'lbl', t: nm + ' (diganti)' + (hold ? ' · HOLD' : ''), ptk: ptkOf(p) }];
-      r.pos.push(head.concat(hold && !vac ? [{ k: 'hold', t: 'HOLD - rekrutmen ditunda' }] : []).concat(act.length || fail.length ? lines.concat(act.length ? [] : [{ k: 'plain', t: 'Sourcing kandidat' }]) : [{ k: 'plain', t: ketM || 'Sourcing kandidat' }]));
+      const head = ptkOf(p) ? [{ k: 'plain', t: ptkOf(p) }] : [];
+      r.pos.push(head.concat(act.length || fail.length ? lines.concat(act.length ? [] : [{ k: 'plain', t: 'Sourcing kandidat' }]) : [{ k: 'plain', t: ketM || 'Sourcing kandidat' }]));
     });
     const ptks = (L) => [...new Set(L.map((x) => x.ptk).filter(Boolean))].join(', ');
     return [...m.values()].map((r, i) => ({ r, i, k: rkRank(r.j) })).sort((a, b) => a.k - b.k || a.i - b.i).map(({ r }) => {
       const vac = r.plan - r.act;
       // Nama: kalau ada vacant cukup "N Vacant" (+ nama yang akan diganti); yang sudah terisi pindah ke Keterangan
-      const names = vac ? [{ t: vac + ' Vacant', red: true }].concat(r.repl.map((n) => ({ t: n, red: true })))
-        : r.filled.map((n) => ({ t: n })).concat(r.repl.map((n) => ({ t: n, red: true })));
+      const names = vac ? [{ t: vac + ' Vacant', red: true }] : r.filled.map((n) => ({ t: n.replace(/ - Akan diganti.*$/, '') }));
       const blocks = [];
       if (vac || r.repl.length) r.filled.forEach((n) => blocks.push([{ k: 'terisi', t: n }]));
       r.pos.forEach((b) => blocks.push(b));
