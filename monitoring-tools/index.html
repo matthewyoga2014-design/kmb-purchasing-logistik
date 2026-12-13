@@ -9,7 +9,6 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <style>
 /* Mengikuti gaya Portal Monitoring KMB: abu #ececef, kartu putih, merah KMB untuk navigasi & tombol, font Outfit. */
 :root{color-scheme:light;--bg:#ececef;--card:#fff;--ink:#17171c;--mut:#6b6b78;--line:#e7e7ec;--soft:#f6f6f8;
@@ -409,15 +408,84 @@ function askName(){
   d.showModal();
 }
 
-/* ---------- Excel ---------- */
-function exportXlsx(){
-  if(!window.XLSX){toast("Pustaka Excel belum termuat",true);return}
-  const wb=XLSX.utils.book_new();
-  const rek=D.sites.map(s=>{const ts=toolStats(D.tools.filter(t=>t.site_id===s.id));const cs=D.cons.filter(c=>c.site_id===s.id);return{"Jobsite":s.name,"PIC":s.pic||"","Tools plan (unit)":ts.plan,"Tools ada (unit)":ts.got,"% Pemenuhan":Math.round(ts.pct*10)/10,"Open":ts.open,"Delivery":ts.del,"Close":ts.close,"Item consumable":cs.length,"Perlu order":cs.filter(c=>consState(c)[2]<=1).length,"Update terakhir":D.last[s.id]?fmtD(D.last[s.id]):"Belum ada"}});
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rek),"Rekap");
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(D.tools.map(t=>({"Jobsite":siteName(t.site_id),"No":t.no??"","Nama tools":t.name,"Type":t.type,"Alokasi":t.alloc,"Spec/Merk":t.spec||"","Qty plan":num(t.qty_plan),"Qty ada":num(t.qty_actual),"Kurang":Math.max(0,num(t.qty_plan)-num(t.qty_actual)),"Status":t.status,"ETA":t.eta||"","Remarks":t.remarks||"","Update":fmtD(t.updated_at),"Oleh":t.updated_by||""}))),"Tools");
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(D.cons.map(c=>({"Jobsite":siteName(c.site_id),"Lokasi":c.location,"Item":c.name,"Kategori":c.category,"Stok":num(c.qty),"Satuan":c.unit,"Stok minimum":c.min_qty==null?"":num(c.min_qty),"Status":consState(c)[0],"Remarks":c.remarks||"","Opname terakhir":fmtD(c.opname_at),"Oleh":c.updated_by||""}))),"Consumable");
-  const d=new Date();XLSX.writeFile(wb,`Monitoring Tools Consumable ${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}.xlsx`);
+/* ---------- Excel (format seperti file ASET TOOLS PLANT) ---------- */
+async function buildWorkbook(ExcelJS){
+  const wb=new ExcelJS.Workbook();wb.creator="Monitoring Tools & Consumable KMB";wb.created=new Date();
+  const now=new Date(),tgl=now.toLocaleDateString("id-ID",{day:"2-digit",month:"long",year:"numeric"});
+  const thin={style:"thin",color:{argb:"FF808080"}},B={top:thin,left:thin,bottom:thin,right:thin};
+  const fill=c=>({type:"pattern",pattern:"solid",fgColor:{argb:c}});
+  const ST={Close:["FFC6EFCE","FF006100"],Open:["FFFFC7CE","FF9C0006"],Delivery:["FFFFEB9C","FF9C5700"],
+    "Aman":["FFC6EFCE","FF006100"],"Habis":["FFFFC7CE","FF9C0006"],"Di bawah min":["FFFFEB9C","FF9C5700"],"Min belum diisi":["FFFFFFFF","FF8C8C8C"]};
+  const sheetName=(p,s)=>(p+" "+s).replace(/[\\/?*\[\]:]/g,"-").slice(0,31);
+  const title=(ws,text,sub,cols)=>{ws.mergeCells(1,1,1,cols);const t=ws.getCell(1,1);t.value=text;t.font={bold:true,size:14};
+    ws.mergeCells(2,1,2,cols);const s=ws.getCell(2,1);s.value=sub;s.font={size:10,italic:true,color:{argb:"FF595959"}};ws.getRow(1).height=22};
+  const header=(ws,r,c0,labels,color)=>{labels.forEach((l,i)=>{const c=ws.getCell(r,c0+i);c.value=l;c.font={bold:true,size:10};c.fill=fill(color);c.border=B;c.alignment={horizontal:"center",vertical:"middle",wrapText:true}});ws.getRow(r).height=28};
+  const cell=(ws,r,c,v,o={})=>{const x=ws.getCell(r,c);x.value=v;x.border=B;x.font={size:10,...(o.font||{})};x.alignment={vertical:"top",wrapText:!!o.wrap,horizontal:o.h};if(o.fmt)x.numFmt=o.fmt;if(o.st&&ST[v]){x.fill=fill(ST[v][0]);x.font={size:10,bold:true,color:{argb:ST[v][1]}};x.alignment={horizontal:"center",vertical:"top"}}return x};
+  const pctFill=(x,p)=>{const c=p>=1?ST.Close:p>=0.6?ST.Delivery:ST.Open;x.fill=fill(c[0]);x.font={size:10,bold:true,color:{argb:c[1]}}};
+
+  /* Rekap */
+  const rk=wb.addWorksheet("Rekap",{views:[{showGridLines:false}]});
+  title(rk,"REKAP MONITORING TOOLS & CONSUMABLE","Per "+tgl+" · % pemenuhan = unit ada (maks. sebanyak plan) ÷ unit plan",10);
+  header(rk,4,1,["NO","JOBSITE","PIC","TOOLS PLAN (UNIT)","TOOLS ADA (UNIT)","% PEMENUHAN","OPEN","DELIVERY","CLOSE","CONSUMABLE PERLU ORDER","UPDATE TERAKHIR"],"FF00B0F0");
+  let r=5;D.sites.forEach((s,i)=>{const ts=toolStats(D.tools.filter(t=>t.site_id===s.id));const low=D.cons.filter(c=>c.site_id===s.id&&consState(c)[2]<=1).length;
+    cell(rk,r,1,i+1,{h:"center"});cell(rk,r,2,s.name,{font:{bold:true}});cell(rk,r,3,s.pic||"");cell(rk,r,4,ts.plan,{h:"center"});cell(rk,r,5,ts.got,{h:"center"});
+    const p=cell(rk,r,6,ts.plan?ts.got/ts.plan:null,{h:"center",fmt:"0%"});if(ts.plan)pctFill(p,ts.got/ts.plan);
+    cell(rk,r,7,ts.open,{h:"center"});cell(rk,r,8,ts.del,{h:"center"});cell(rk,r,9,ts.close,{h:"center"});cell(rk,r,10,low,{h:"center"});
+    const lu=D.last[s.id];const u=cell(rk,r,11,lu?fmtD(lu):"Belum ada update",{h:"center"});if(!lu||ageDays(lu)>7){u.font={size:10,bold:true,color:{argb:"FF9C0006"}}}r++});
+  const all=toolStats(D.tools);cell(rk,r,1,"");cell(rk,r,2,"TOTAL",{font:{bold:true}});cell(rk,r,3,"");cell(rk,r,4,all.plan,{h:"center",font:{bold:true}});cell(rk,r,5,all.got,{h:"center",font:{bold:true}});
+  const pt=cell(rk,r,6,all.plan?all.got/all.plan:null,{h:"center",fmt:"0%"});if(all.plan)pctFill(pt,all.got/all.plan);
+  cell(rk,r,7,all.open,{h:"center",font:{bold:true}});cell(rk,r,8,all.del,{h:"center",font:{bold:true}});cell(rk,r,9,all.close,{h:"center",font:{bold:true}});
+  cell(rk,r,10,D.cons.filter(c=>consState(c)[2]<=1).length,{h:"center",font:{bold:true}});cell(rk,r,11,"");
+  [5,24,18,12,12,12,8,10,8,14,20].forEach((w,i)=>rk.getColumn(i+1).width=w);
+
+  /* Tools per jobsite */
+  for(const s of D.sites){const list=D.tools.filter(t=>t.site_id===s.id).sort((a,b)=>(a.no??999)-(b.no??999)||a.name.localeCompare(b.name));if(!list.length)continue;
+    const ws=wb.addWorksheet(sheetName("Tools",s.name),{views:[{state:"frozen",ySplit:4,showGridLines:false}]});
+    title(ws,"TOOLS ASET OPERASIONAL PLANT SITE "+s.name.toUpperCase(),"Per "+tgl+(s.pic?" · PIC: "+s.pic:""),10);
+    header(ws,4,1,["NO","NAMA TOOLS","TYPE","ALOCATION","QTY PLAN","QTY ADA","KURANG","SPEC./ MERK","STATUS","REMARKS"],"FFFFFF00");
+    let r=5;list.forEach((t,i)=>{const k=Math.max(0,num(t.qty_plan)-num(t.qty_actual));
+      cell(ws,r,1,i+1,{h:"center"});cell(ws,r,2,t.name,{wrap:true});cell(ws,r,3,t.type);cell(ws,r,4,t.alloc==="-"?"":t.alloc);cell(ws,r,5,num(t.qty_plan),{h:"center"});cell(ws,r,6,num(t.qty_actual),{h:"center"});
+      cell(ws,r,7,k,{h:"center",font:k?{bold:true,color:{argb:"FF9C0006"}}:{}});cell(ws,r,8,t.spec||"",{h:"center"});cell(ws,r,9,t.status,{st:true});
+      cell(ws,r,10,[t.status==="Delivery"&&t.eta?"ETA "+fmtD(t.eta,false):"",t.remarks||""].filter(Boolean).join(" · "),{wrap:true});r++});
+    [5,44,16,13,9,9,9,18,11,34].forEach((w,i)=>ws.getColumn(i+1).width=w);
+    /* summary per alokasi di kanan (kolom L) */
+    let sr=4;const C0=12;const allocs=[...new Set(list.map(t=>t.alloc))].sort((a,b)=>(a==="-")-(b==="-")||a.localeCompare(b));
+    ws.mergeCells(sr,C0,sr,C0+3);const st=ws.getCell(sr,C0);st.value="SUMMARY PER ALOKASI";st.font={bold:true,size:11};sr+=1;
+    for(const a of allocs){const tl=list.filter(t=>t.alloc===a);ws.mergeCells(sr,C0,sr,C0+3);const h=ws.getCell(sr,C0);h.value=a==="-"?"TANPA ALOKASI":a;h.font={bold:true,size:10};sr++;
+      header(ws,sr,C0,["TYPE","PLAN","ACTUAL","%"],"FF00B0F0");ws.getRow(sr).height=18;sr++;
+      const types=[...new Set(tl.map(t=>t.type))].sort();let tp=0,tg=0;
+      for(const ty of types){const x=toolStats(tl.filter(t=>t.type===ty));tp+=x.plan;tg+=x.got;cell(ws,sr,C0,ty);cell(ws,sr,C0+1,x.plan,{h:"center"});cell(ws,sr,C0+2,x.got,{h:"center"});pctFill(cell(ws,sr,C0+3,x.plan?x.got/x.plan:0,{h:"center",fmt:"0%"}),x.plan?x.got/x.plan:0);sr++}
+      cell(ws,sr,C0,"Total",{font:{bold:true}});cell(ws,sr,C0+1,tp,{h:"center",font:{bold:true}});cell(ws,sr,C0+2,tg,{h:"center",font:{bold:true}});pctFill(cell(ws,sr,C0+3,tp?tg/tp:0,{h:"center",fmt:"0%"}),tp?tg/tp:0);sr+=2}
+    ws.getColumn(11).width=3;ws.getColumn(C0).width=18;[C0+1,C0+2,C0+3].forEach(c=>ws.getColumn(c).width=9);
+    ws.autoFilter={from:{row:4,column:1},to:{row:4+list.length,column:10}};
+  }
+
+  /* Consumable per jobsite: simpel & jelas */
+  for(const s of D.sites){const list=D.cons.filter(c=>c.site_id===s.id);if(!list.length)continue;
+    const ws=wb.addWorksheet(sheetName("Consumable",s.name),{views:[{state:"frozen",ySplit:4,showGridLines:false}]});
+    const lastOp=list.reduce((m,c)=>c.opname_at&&(!m||c.opname_at>m)?c.opname_at:m,null);
+    title(ws,"STOK CONSUMABLE "+s.name.toUpperCase(),"Per "+tgl+" · Opname terakhir: "+(lastOp?fmtD(lastOp):"belum ada"),8);
+    header(ws,4,1,["NO","NAMA ITEM","KATEGORI","STOK","SATUAN","STOK MIN","STATUS","REMARKS"],"FFFFFF00");
+    let r=5;
+    for(const loc of ["WS","Gudang"]){const items=list.filter(c=>c.location===loc).sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name));if(!items.length)continue;
+      ws.mergeCells(r,1,r,8);const h=ws.getCell(r,1);h.value=loc==="WS"?"WS (WORKSHOP) — "+items.length+" item":"GUDANG — "+items.length+" item";h.font={bold:true,size:10,color:{argb:"FFFFFFFF"}};h.fill=fill("FF404040");h.border=B;r++;
+      items.forEach((c,i)=>{cell(ws,r,1,i+1,{h:"center"});cell(ws,r,2,c.name,{wrap:true});cell(ws,r,3,c.category);cell(ws,r,4,num(c.qty),{h:"center",font:{bold:true},fmt:"#,##0.##"});cell(ws,r,5,c.unit,{h:"center"});
+        cell(ws,r,6,c.min_qty==null?"":num(c.min_qty),{h:"center"});cell(ws,r,7,consState(c)[0],{st:true});cell(ws,r,8,c.remarks||"",{wrap:true});r++});
+    }
+    [5,40,18,9,9,10,15,40].forEach((w,i)=>ws.getColumn(i+1).width=w);
+  }
+  for(const ws of wb.worksheets){ws.pageSetup={orientation:"landscape",fitToPage:true,fitToWidth:1,fitToHeight:0,paperSize:9,margins:{left:.4,right:.4,top:.5,bottom:.5,header:.2,footer:.2}};ws.pageSetup.printTitlesRow=ws.name==="Rekap"?"4:4":"4:4"}
+  return wb;
+}
+function loadScript(src){return new Promise((ok,no)=>{const s=document.createElement("script");s.src=src;s.onload=ok;s.onerror=()=>no(new Error("Gagal memuat "+src));document.head.appendChild(s)})}
+async function exportXlsx(){
+  const b=document.getElementById("btnXls");if(b){b.disabled=true;b.textContent="Menyiapkan…"}
+  try{if(!window.ExcelJS)await loadScript("https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js");
+    const wb=await buildWorkbook(window.ExcelJS);const buf=await wb.xlsx.writeBuffer();
+    const d=new Date(),name=`Monitoring Tools Consumable ${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}.xlsx`;
+    const u=URL.createObjectURL(new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));const a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);
+  }catch(e){toast("Gagal membuat Excel: "+e.message,true)}
+  if(b){b.disabled=false;b.textContent="Unduh Excel"}
 }
 start();
 </script>
