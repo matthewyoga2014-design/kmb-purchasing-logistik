@@ -1069,18 +1069,26 @@ function resumeVacant(D) {
       <button type="button" class="more" data-detail="${esc(j)}">Lihat detail →</button></div>`;
   }).join('') || '<div class="empty">Tidak ada posisi vacant.</div>'}</div>`;
 }
+// Keterangan diturunkan dari pelamar AKTIF (bukan teks lama); posisi tanpa pelamar aktif = Sourcing kandidat
+function ketAktif(p) {
+  const all = Array.isArray(p.cands) ? p.cands.filter((c) => c && c.name) : [];
+  if (!all.length) return p.ket || '-';
+  const occ = isVacant(p) ? '' : normName(p.nama);
+  const act = all.filter((c) => (!c.status || c.status === 'Aktif' || c.status === 'Hold') && !(occ && normName(c.name) === occ));
+  return act.length ? ketFromCands(act) : 'Sourcing kandidat';
+}
 function summaryTable(D, rows) {
   return `<div class="tw"><table class="t"><thead><tr><th>Jabatan</th><th>Tanggal Pengajuan</th><th>Due Date</th><th>Hari Tersisa</th><th>Status</th><th>Progress Terakhir</th><th>Progress</th><th>Kandidat</th><th>Keterangan</th></tr></thead><tbody>
   ${rows.map((p) => {
-    const r = diff(p.due, TODAY), si = progIdx(p), cs = candidates(p);
+    const r = diff(p.due, TODAY), si = progIdx(p), cs = candidates(p), pv = progView(p, si);
     const dcls = r === null ? 'mute' : r <= 0 ? 'crit' : r <= 7 ? 'warn' : 'good';
     return `<tr><td class="b">${esc(p.jabatan)}<div class="small" style="font-weight:500">No. ${p.no} · ${esc(p.group || p.section || '')}</div></td>
       <td class="nw">${fmt(p.aju)}</td><td class="nw">${fmt(p.due)}</td><td><span class="dd ${dcls}">${r === null ? '–' : r}</span></td>
       <td><span class="stt ${/continue/i.test(p.status) ? 'cont' : 'open'}">${esc(p.status)}</span></td>
-      <td class="b nw">${STAGE_UP[si]}</td>
-      <td><div class="pg"><span class="tr"><i style="width:${STAGE_PCT[si]}%"></i></span><b>${STAGE_PCT[si]}%</b></div></td>
+      <td class="b nw">${pv.lbl}</td>
+      <td><div class="pg"><span class="tr"><i style="width:${pv.pct}%"></i></span><b>${pv.pct}%</b></div></td>
       <td>${cs.length ? `<div class="kl">${cs.map((c) => `<div><span class="nm ${c.st === 'no' ? 'off' : ''}">${esc(c.name)}</span><span class="st ${c.st}">${candStatusText(c, p)}</span></div>`).join('')}</div>` : '<span class="small">Belum ada pelamar</span>'}</td>
-      <td class="ket">${esc(p.ket || '-')}</td></tr>`;
+      <td class="ket">${esc(ketAktif(p))}</td></tr>`;
   }).join('') || '<tr><td colspan="9" class="empty">Tidak ada posisi open.</td></tr>'}
   </tbody></table></div>`;
 }
