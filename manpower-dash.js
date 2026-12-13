@@ -245,7 +245,7 @@
   const RK_ST = { 'Tidak Lolos': 'Tidak Lolos', 'Mundur': 'Mundur', 'No Response': 'No Response', 'Menolak OL': 'Menolak Offering Letter', 'Hold': 'Hold' };
   function rkStep(c) {
     let k = -1; (Array.isArray(c.dates) ? c.dates : []).forEach((d, i) => { if (d) k = i; });
-    return k >= 0 ? RK_STEP[k] : c.scr ? 'Screening CV' : 'Seleksi Berkas';   // CV masuk = Seleksi Berkas; tgl Screening CV diisi = Screening CV
+    return k >= 0 ? RK_STEP[k] : c.scr ? 'Screening CV' : 'Waiting Screening CV';   // CV masuk = Waiting Screening CV; tgl Screening CV diisi = Screening CV
   }
   // format: Nama - Tahap terakhir - Keterangan (keterangan kosong → cukup sampai tahap)
   // format: Nama - Tahap terakhir - Keterangan (keterangan kosong → cukup sampai tahap)
@@ -298,7 +298,7 @@
   // opsi Rekap: tampilkan pelamar tidak aktif (dicoret) atau hanya yang aktif — diingat per browser
   const RKO = { ptk: () => { try { return localStorage.getItem('rk-ptk') !== '0'; } catch (e) { return true; } }, setPtk: (v) => { try { localStorage.setItem('rk-ptk', v ? '1' : '0'); } catch (e) {} }, inact: () => { try { return localStorage.getItem('rk-inact') !== '0'; } catch (e) { return true; } }, set: (v) => { try { localStorage.setItem('rk-inact', v ? '1' : '0'); } catch (e) {} } };
   // Ringkasan pelamar AKTIF per tahap (pelamar di posisi open; Diterima tidak dihitung)
-  const RK_TH = ['Seleksi Berkas', 'Screening CV'].concat(RK_STEP);
+  const RK_TH = ['Waiting Screening CV', 'Screening CV'].concat(RK_STEP);
   // Rekap Pelamar Aktif per jabatan & tahap (pelamar di posisi open; Diterima / gagal tidak dihitung)
   function pelRows(d) {
     const m = new Map();
@@ -337,7 +337,7 @@
       table{width:100%;border-collapse:collapse;table-layout:fixed;margin:0 0 16px}tr{break-inside:avoid}thead{display:table-header-group}
       th,td{border:1px dotted #555;padding:3px 5px;vertical-align:middle;word-wrap:break-word}th{font-weight:400;text-align:center;font-size:9.5pt;line-height:1.2}th.ttl{background:#D9D9D9;border:1px solid #555;font-size:10.5pt}
       td.c{text-align:center}td.b{font-weight:700}td.z{color:#999}tfoot td{background:#D9D9D9;font-weight:700}
-    </style></head><body><h1>Rekap Pelamar Aktif per Jabatan · ${E(rkName())}</h1><p class="s">Per ${rkDate()} · jumlah pelamar aktif menurut tahap yang sedang dijalani (hanya posisi open; pelamar diterima / tidak lolos tidak dihitung). Seleksi Berkas = CV masuk, Screening CV = tanggal screening sudah diisi.</p>
+    </style></head><body><h1>Rekap Pelamar Aktif per Jabatan · ${E(rkName())}</h1><p class="s">Per ${rkDate()} · jumlah pelamar aktif menurut tahap yang sedang dijalani (hanya posisi open; pelamar diterima / tidak lolos tidak dihitung). Waiting Screening CV = CV masuk, belum discreening; Screening CV = tanggal screening sudah diisi.</p>
       ${sites.map(([n, d]) => tbl(n, d)).join('')}</body></html>`;
     let fr = document.getElementById('pelFrame'); if (fr) fr.remove();
     fr = document.createElement('iframe'); fr.id = 'pelFrame'; fr.setAttribute('aria-hidden', 'true'); fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
@@ -354,7 +354,7 @@
     const cs = (c, st, t) => `<c r="${L(c)}${r}" s="${st}" t="inlineStr"><is><t xml:space="preserve">${X(t)}</t></is></c>`, cn = (c, st, v) => `<c r="${L(c)}${r}" s="${st}"><v>${v}</v></c>`, cb = (c, st) => `<c r="${L(c)}${r}" s="${st}"/>`;
     // gaya: 1 judul, 2 catatan, 3 judul jobsite (abu), 4 header, 5 isi kiri, 6 isi tengah, 7 isi tengah tebal, 8 total (abu tebal), 9 nol (abu)
     rows.push(`<row r="${r}" ht="20" customHeight="1">${cs(1, 1, 'Rekap Pelamar Aktif per Jabatan · ' + rkName())}</row>`); r++;
-    merges.push(`A${r}:${L(NC)}${r}`); rows.push(`<row r="${r}" ht="26" customHeight="1">${cs(1, 2, 'Per ' + rkDate() + ' · jumlah pelamar aktif menurut tahap yang sedang dijalani (hanya posisi open; pelamar diterima / tidak lolos tidak dihitung). Seleksi Berkas = CV masuk, Screening CV = tanggal screening sudah diisi.')}</row>`); r += 2;
+    merges.push(`A${r}:${L(NC)}${r}`); rows.push(`<row r="${r}" ht="26" customHeight="1">${cs(1, 2, 'Per ' + rkDate() + ' · jumlah pelamar aktif menurut tahap yang sedang dijalani (hanya posisi open; pelamar diterima / tidak lolos tidak dihitung). Waiting Screening CV = CV masuk, belum discreening; Screening CV = tanggal screening sudah diisi.')}</row>`); r += 2;
     sites.forEach(([name, d]) => {
       const R = pelRows(d), T = pelSum(R);
       merges.push(`A${r}:${L(NC)}${r}`); rows.push(`<row r="${r}" ht="18" customHeight="1">${cs(1, 3, 'Jobsite ' + name)}${Array.from({ length: NC - 1 }, (_, i) => cb(i + 2, 3)).join('')}</row>`); r++;
@@ -1111,7 +1111,7 @@
   const PR_IC = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
   function rkButton() {
     if ((ui.page !== 'dashboard' && ui.page !== 'mpp') || document.getElementById('rkBtn')) return;
-    const html = `<details class="rkm" id="rkBtn"><summary class="btn btn-g" title="Rekap Plan / Actual / Vacant / Keterangan per jobsite">${RK_IC}Rekap MPP <span aria-hidden="true">▾</span></summary><div class="rkm-p"><label class="rk-opt"><input type="checkbox" id="rkPtk" ${RKO.ptk() ? 'checked' : ''}> Tampilkan PTK</label><label class="rk-opt"><input type="checkbox" id="rkInact" ${RKO.inact() ? 'checked' : ''}> Tampilkan pelamar tidak aktif</label><button type="button" data-rk="print">${PR_IC}Print / PDF</button><button type="button" data-rk="xlsx">${XL_IC}Download Excel</button></div></details><details class="rkm" id="pelBtn"><summary class="btn btn-g" title="Jumlah pelamar aktif per jabatan & tahap (Seleksi Berkas, Screening CV, Psikotes, Interview User, dll.)">${RK_IC}Rekap Pelamar <span aria-hidden="true">▾</span></summary><div class="rkm-p"><button type="button" data-pel="print">${PR_IC}Print / PDF</button><button type="button" data-pel="xlsx">${XL_IC}Download Excel</button></div></details>`;
+    const html = `<details class="rkm" id="rkBtn"><summary class="btn btn-g" title="Rekap Plan / Actual / Vacant / Keterangan per jobsite">${RK_IC}Rekap MPP <span aria-hidden="true">▾</span></summary><div class="rkm-p"><label class="rk-opt"><input type="checkbox" id="rkPtk" ${RKO.ptk() ? 'checked' : ''}> Tampilkan PTK</label><label class="rk-opt"><input type="checkbox" id="rkInact" ${RKO.inact() ? 'checked' : ''}> Tampilkan pelamar tidak aktif</label><button type="button" data-rk="print">${PR_IC}Print / PDF</button><button type="button" data-rk="xlsx">${XL_IC}Download Excel</button></div></details><details class="rkm" id="pelBtn"><summary class="btn btn-g" title="Jumlah pelamar aktif per jabatan & tahap (Waiting Screening CV, Screening CV, Psikotes, Interview User, dll.)">${RK_IC}Rekap Pelamar <span aria-hidden="true">▾</span></summary><div class="rkm-p"><button type="button" data-pel="print">${PR_IC}Print / PDF</button><button type="button" data-pel="xlsx">${XL_IC}Download Excel</button></div></details>`;
     const pb = document.querySelector('#view #printBtn');
     if (pb) { pb.insertAdjacentHTML('beforebegin', html); return; }
     const hr = document.querySelector('#view .head .head-r') || document.querySelector('#view .toolbar');
