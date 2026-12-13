@@ -88,7 +88,7 @@
 .ucfg{position:relative}.ucfg summary{list-style:none;cursor:pointer}.ucfg summary::-webkit-details-marker{display:none}
 .ucfg .ucfg-p{position:absolute;right:0;top:calc(100% + 6px);z-index:20;background:#fff;border:1px solid var(--line,#ECECED);border-radius:12px;box-shadow:0 12px 32px rgba(41,41,44,.14);padding:12px 14px;min-width:230px;display:grid;gap:8px}
 .ucfg label{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer}.ucfg .ucfg-p p{margin:0;font-size:11.5px;color:var(--muted,#959598)}
-.rkm{position:relative;display:inline-block}.rkm summary{list-style:none;cursor:pointer}.rkm summary::-webkit-details-marker{display:none}.rkm-p{position:absolute;right:0;top:calc(100% + 6px);z-index:30;background:#fff;border:1px solid var(--line,#ECECED);border-radius:12px;box-shadow:0 12px 32px rgba(41,41,44,.14);padding:6px;min-width:200px;display:grid;gap:2px}.rkm-p button{all:unset;cursor:pointer;display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:9px;font-size:13.5px;font-weight:600;color:var(--ink,#29292C)}.rkm-p .rk-opt{display:flex;align-items:center;gap:8px;padding:8px 12px 10px;margin-bottom:2px;border-bottom:1px solid var(--line,#ECECED);font-size:12.5px;color:var(--ink-2,#56565A);cursor:pointer;white-space:nowrap}.rkm-p .rk-opt input{accent-color:var(--primary,#DC3737);width:15px;height:15px}.rkm-p button:hover,.rkm-p button:focus-visible{background:var(--primary-soft,#FCEBEB);color:var(--primary-ink,#C52424)}
+.rkm{position:relative;display:inline-block}.rkm summary{list-style:none;cursor:pointer}.rkm summary::-webkit-details-marker{display:none}.rkm-p{position:absolute;right:0;top:calc(100% + 6px);z-index:30;background:#fff;border:1px solid var(--line,#ECECED);border-radius:12px;box-shadow:0 12px 32px rgba(41,41,44,.14);padding:6px;min-width:200px;display:grid;gap:2px}.rkm-p button{all:unset;cursor:pointer;display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:9px;font-size:13.5px;font-weight:600;color:var(--ink,#29292C)}.rkm-p .rk-opt{display:flex;align-items:center;gap:8px;padding:6px 12px;font-size:12.5px;color:var(--ink-2,#56565A);cursor:pointer;white-space:nowrap}.rkm-p .rk-opt:has(+button){padding-bottom:10px;margin-bottom:4px;border-bottom:1px solid var(--line,#ECECED)}.rkm-p .rk-opt input{accent-color:var(--primary,#DC3737);width:15px;height:15px}.rkm-p button:hover,.rkm-p button:focus-visible{background:var(--primary-soft,#FCEBEB);color:var(--primary-ink,#C52424)}
 @media print{#rkBtn,.dsub-bar,.ucfg,.up-card [data-go]{display:none!important}.up-tw{overflow:visible}}`;
   document.head.appendChild(css);
 
@@ -283,7 +283,7 @@
   // Keterangan per jabatan (urut): Terisi (satu nama per baris) → posisi dengan pelamar aktif (pelamar aktif tebal, gagal dicoret)
   //   → "Nx Jabatan - Sourcing kandidat" (vacant tanpa pelamar aktif; pelamar gagal tetap ditampilkan) → "Nx Jabatan - HOLD - rekrutmen ditunda"
   // opsi Rekap: tampilkan pelamar tidak aktif (dicoret) atau hanya yang aktif — diingat per browser
-  const RKO = { inact: () => { try { return localStorage.getItem('rk-inact') !== '0'; } catch (e) { return true; } }, set: (v) => { try { localStorage.setItem('rk-inact', v ? '1' : '0'); } catch (e) {} } };
+  const RKO = { ptk: () => { try { return localStorage.getItem('rk-ptk') !== '0'; } catch (e) { return true; } }, setPtk: (v) => { try { localStorage.setItem('rk-ptk', v ? '1' : '0'); } catch (e) {} }, inact: () => { try { return localStorage.getItem('rk-inact') !== '0'; } catch (e) { return true; } }, set: (v) => { try { localStorage.setItem('rk-inact', v ? '1' : '0'); } catch (e) {} } };
   // Ringkasan pelamar AKTIF per tahap (pelamar di posisi open; Diterima tidak dihitung)
   const RK_TH = ['Seleksi Berkas', 'Screening CV'].concat(RK_STEP);
   // Rekap Pelamar Aktif per jabatan & tahap (pelamar di posisi open; Diterima / gagal tidak dihitung)
@@ -384,7 +384,14 @@
   }
   function rkRows(d) {
     const P = (d && Array.isArray(d.positions)) ? d.positions : [], m = new Map();
-    const ptkOf = (p) => (p.ptk ? (/^ptk/i.test(p.ptk) ? '' : 'PTK ') + p.ptk : '');
+    // PTK (bisa dimatikan di menu Rekap): nomor PTK + status bila jatuh tempo / hampir jatuh tempo
+    const ptkOf = (p) => {
+      if (!RKO.ptk()) return '';
+      const no = p.ptk ? (/^ptk/i.test(p.ptk) ? '' : 'PTK ') + p.ptk : '';
+      let st = ''; try { st = typeof ketPTK === 'function' ? ketPTK(p) : ''; } catch (e) {}
+      const due = /JATUH TEMPO/.test(st) && p.due ? 'Due ' + (typeof fmt === 'function' ? fmt(p.due) : p.due) + ' · ' + st : '';
+      return [no, due].filter(Boolean).join(' · ');
+    };
     P.forEach((p) => {
       const j = String(p.jabatan || '').trim() || '-';
       const r = m.get(j) || { j, plan: 0, act: 0, filled: [], repl: [], pos: [], src: [], hold: [] }; m.set(j, r);
@@ -475,7 +482,7 @@
     out.split = split;
     return out;
   }
-  const RK_NOTE = 'Merah = posisi open · HOLD (oranye) = rekrutmen ditunda · Terisi = karyawan yang sudah ada · Terpenuhi = tidak ada posisi open · Pelamar: Nama - Tahap - Keterangan (aktif tebal, tidak aktif dicoret).';
+  const rkNote = () => 'Merah = posisi open · HOLD (oranye) = rekrutmen ditunda · Terisi = karyawan yang sudah ada · Terpenuhi = tidak ada posisi open' + (RKO.ptk() ? ' · PTK = nomor PTK (+ due & status bila jatuh tempo / hampir jatuh tempo)' : '') + ' · Pelamar: Nama - Tahap - Keterangan (aktif tebal' + (RKO.inact() ? ', tidak aktif dicoret' : '') + ').';
   async function rekapPrint() {
     if (!rkAllowed()) return;
     const sites = await rkSites();
@@ -488,7 +495,7 @@
       td.c{text-align:center}td.nm{font-size:10pt;line-height:1.35;padding-top:3px;padding-bottom:3px}.op{color:#C00000;font-weight:700}.ok{color:#15803D;font-weight:700}.ca{font-weight:700;color:#000}.cx{text-decoration:line-through;color:#555}.hl{color:#B45309;font-weight:800}.kp+.kp{margin-top:4px;padding-top:4px;border-top:1px dotted #999}.kl{font-size:9pt}td.kt{font-size:9.5pt;line-height:1.35;padding-top:3px;padding-bottom:3px}td.r{text-align:right;padding-right:8px}
       tfoot td{background:#D9D9D9;border-left:0;border-right:0}tfoot td.ps{background:#fff;border:1px dotted #555;font-size:9.5pt;font-weight:700;color:#1D4ED8}
       table.sum{width:62%;font-size:10pt}table.sum th,table.sum td{height:19px}table.sum tr.z td{color:#888}td.b{font-weight:700}tfoot td:first-child{border-left:1px dotted #555}tfoot td:last-child{border-right:1px dotted #555}
-    </style></head><body><h1>Rekap Manpower Planning ${E(rkName())}</h1><p class="s">Per ${rkDate()} · <span class="op">Merah</span> = posisi open · <span class="hl">HOLD</span> = rekrutmen ditunda · <span class="ok">Terisi</span> = karyawan yang sudah ada · <span class="ok">Terpenuhi</span> = tidak ada posisi open · Pelamar: Nama - Tahap - Keterangan (aktif <b>tebal</b>, tidak aktif <span class="cx">dicoret</span>).</p>
+    </style></head><body><h1>Rekap Manpower Planning ${E(rkName())}</h1><p class="s">Per ${rkDate()} · <span class="op">Merah</span> = posisi open · <span class="hl">HOLD</span> = rekrutmen ditunda · <span class="ok">Terisi</span> = karyawan yang sudah ada · <span class="ok">Terpenuhi</span> = tidak ada posisi open${RKO.ptk() ? ' · PTK = nomor PTK (+ due &amp; status bila jatuh tempo / hampir jatuh tempo)' : ''} · Pelamar: Nama - Tahap - Keterangan (aktif <b>tebal</b>${RKO.inact() ? ', tidak aktif <span class="cx">dicoret</span>' : ''}).</p>
       ${sites.map(([n, d]) => rkTable(n, d)).join('')}${sites.split ? (() => { const g = rkGrand(sites); return `<table style="margin-top:-4px"><colgroup><col style="width:45%"><col style="width:7.5%"><col style="width:7.5%"><col style="width:7.5%"><col style="width:32.5%"></colgroup><tr><td style="background:#DC3737;color:#fff;font-weight:700;border:1px solid #555">TOTAL ${E(rkName())} (${sites.map(([n]) => E(n.replace(rkName(), '').trim() || n)).join(' + ')})</td><td class="r" style="background:#DC3737;color:#fff;font-weight:700;border:1px solid #555">${g.pl}</td><td class="r" style="background:#DC3737;color:#fff;font-weight:700;border:1px solid #555">${g.ac}</td><td class="r" style="background:#DC3737;color:#fff;font-weight:700;border:1px solid #555">${g.vc}</td><td style="background:#DC3737;border:1px solid #555"></td></tr></table>`; })() : ''}</body></html>`;
     let fr = document.getElementById('rkFrame'); if (fr) fr.remove();
     fr = document.createElement('iframe'); fr.id = 'rkFrame'; fr.setAttribute('aria-hidden', 'true');
@@ -609,7 +616,7 @@
     const row = (rr, cells, ht) => rows.push(`<row r="${rr}"${ht ? ` ht="${ht}" customHeight="1"` : ''}>${cells.join('')}</row>`);
     const LH = 12.5;
     row(r, [str(1, r, ST, 'Rekap Manpower Planning ' + rkName())], 20); r++;
-    merges.push(`A${r}:G${r}`); row(r, [str(1, r, SN, 'Per ' + rkDate() + ' · ' + RK_NOTE)], 28); r += 2;
+    merges.push(`A${r}:G${r}`); row(r, [str(1, r, SN, 'Per ' + rkDate() + ' · ' + rkNote())], 28); r += 2;
     sites.forEach(([name, d]) => {
       const R = rkRows(d), n = Math.max(7, R.length);
       merges.push(`A${r}:G${r}`); row(r, [str(1, r, SBAR, 'Jobsite ' + name)].concat([2, 3, 4, 5, 6, 7].map((c) => blank(c, r, SBAR))), 18); r++;
@@ -1068,7 +1075,7 @@
   const PR_IC = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
   function rkButton() {
     if ((ui.page !== 'dashboard' && ui.page !== 'mpp') || document.getElementById('rkBtn')) return;
-    const html = `<details class="rkm" id="rkBtn"><summary class="btn btn-g" title="Rekap Plan / Actual / Vacant / Keterangan per jobsite">${RK_IC}Rekap MPP <span aria-hidden="true">▾</span></summary><div class="rkm-p"><label class="rk-opt"><input type="checkbox" id="rkInact" ${RKO.inact() ? 'checked' : ''}> Tampilkan pelamar tidak aktif</label><button type="button" data-rk="print">${PR_IC}Print / PDF</button><button type="button" data-rk="xlsx">${XL_IC}Download Excel</button></div></details><details class="rkm" id="pelBtn"><summary class="btn btn-g" title="Jumlah pelamar aktif per jabatan & tahap (Seleksi Berkas, Screening CV, Psikotes, Interview User, dll.)">${RK_IC}Rekap Pelamar <span aria-hidden="true">▾</span></summary><div class="rkm-p"><button type="button" data-pel="print">${PR_IC}Print / PDF</button><button type="button" data-pel="xlsx">${XL_IC}Download Excel</button></div></details>`;
+    const html = `<details class="rkm" id="rkBtn"><summary class="btn btn-g" title="Rekap Plan / Actual / Vacant / Keterangan per jobsite">${RK_IC}Rekap MPP <span aria-hidden="true">▾</span></summary><div class="rkm-p"><label class="rk-opt"><input type="checkbox" id="rkPtk" ${RKO.ptk() ? 'checked' : ''}> Tampilkan PTK</label><label class="rk-opt"><input type="checkbox" id="rkInact" ${RKO.inact() ? 'checked' : ''}> Tampilkan pelamar tidak aktif</label><button type="button" data-rk="print">${PR_IC}Print / PDF</button><button type="button" data-rk="xlsx">${XL_IC}Download Excel</button></div></details><details class="rkm" id="pelBtn"><summary class="btn btn-g" title="Jumlah pelamar aktif per jabatan & tahap (Seleksi Berkas, Screening CV, Psikotes, Interview User, dll.)">${RK_IC}Rekap Pelamar <span aria-hidden="true">▾</span></summary><div class="rkm-p"><button type="button" data-pel="print">${PR_IC}Print / PDF</button><button type="button" data-pel="xlsx">${XL_IC}Download Excel</button></div></details>`;
     const pb = document.querySelector('#view #printBtn');
     if (pb) { pb.insertAdjacentHTML('beforebegin', html); return; }
     const hr = document.querySelector('#view .head .head-r') || document.querySelector('#view .toolbar');
@@ -1096,6 +1103,7 @@
     const m = document.getElementById('rkBtn');
     if (m && m.open && !(e.target.closest && e.target.closest('#rkBtn'))) m.open = false;
     if (e.target && e.target.id === 'rkInact') { RKO.set(e.target.checked); return; }
+    if (e.target && e.target.id === 'rkPtk') { RKO.setPtk(e.target.checked); return; }
     const pm = document.getElementById('pelBtn'), pb2 = e.target.closest && e.target.closest('[data-pel]');
     if (pm && pm.open && !(e.target.closest && e.target.closest('#pelBtn'))) pm.open = false;
     if (pb2) { e.preventDefault(); if (pm) pm.open = false; if (pb2.dataset.pel === 'xlsx') pelExcel(); else pelPrint(); return; }
