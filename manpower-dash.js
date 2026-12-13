@@ -249,6 +249,7 @@
   }
   // format: Nama - Tahap terakhir - Keterangan (keterangan kosong → cukup sampai tahap)
   // format: Nama - Tahap terakhir - Keterangan (keterangan kosong → cukup sampai tahap)
+  const RK_LOLOS = new Set(['Screening CV', 'Psikotes', 'Interview User', 'MCU', 'FU MCU']);
   function rkLine(c) {
     const st = String(c.status || '').trim();
     let note = String(c.note || '').trim();
@@ -256,7 +257,8 @@
     if (!note && st && st !== 'Aktif' && st !== 'Diterima') note = RK_ST[st] || st;
     if (!note && st === 'Diterima') note = 'Diterima';
     let step = rkStep(c);
-    if (step === 'Screening CV' && rkActive(c) && st !== 'Diterima') step = 'Lolos Screening CV';   // tgl screening diisi & masih aktif = lolos screening
+    // tanggal tahap sudah diisi & pelamar masih aktif = lolos tahap itu (tahap seleksi saja; Offering Letter / On Site / Induksi tetap)
+    if (rkActive(c) && st !== 'Diterima' && RK_LOLOS.has(step)) step = 'Lolos ' + step;
     return { k: rkActive(c) ? 'act' : 'cx', t: [c.name, step, note].filter(Boolean).join(' - ') };
   }
   function rkKet(p) {
