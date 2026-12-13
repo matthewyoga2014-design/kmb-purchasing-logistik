@@ -395,8 +395,21 @@
     const blob = await z.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
     await saveBlob(`Rekap_Pelamar_Aktif_${rkName().replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '')}_${new Date().toISOString().slice(0, 10)}.xlsx`, blob);
   }
+  const rkLuarSO = (p) => /di\s*luar\s*so/i.test(String(p.section || '')) || /di\s*luar\s*so/i.test(String(p.group || ''));
+  // Manpower di luar SO: tidak masuk tabel rekap, ditulis sebagai Note di bawahnya ("1x Mekanik - Yayan (BKO SUM)")
+  function rkLuar(d) {
+    const P = ((d && d.positions) || []).filter(rkLuarSO), m = new Map();
+    P.forEach((p) => {
+      const j = String(p.jabatan || '').trim() || '-', nm = String(p.nama || '').trim(), vac = !nm || /^vacant$/i.test(nm);
+      const r = m.get(j) || { j, n: 0, names: [], vac: 0 }; m.set(j, r);
+      r.n++; if (vac) r.vac++; else r.names.push(nm);
+    });
+    const L = [...m.values()].map((r) => `${r.n}x ${r.j} - ${r.names.concat(r.vac ? [r.vac + ' Vacant'] : []).join(', ')}`);
+    const plan = P.length, act = P.filter((p) => { const nm = String(p.nama || '').trim(); return nm && !/^vacant$/i.test(nm); }).length;
+    return { L, plan, act, vac: plan - act };
+  }
   function rkRows(d) {
-    const P = (d && Array.isArray(d.positions)) ? d.positions : [], m = new Map();
+    const P = ((d && Array.isArray(d.positions)) ? d.positions : []).filter((p) => !rkLuarSO(p)), m = new Map();
     // PTK (bisa dimatikan di menu Rekap): nomor PTK + status bila jatuh tempo / hampir jatuh tempo
     const ptkOf = (p) => {
       if (!RKO.ptk()) return '';
@@ -462,7 +475,10 @@
     }
     return `<table><colgroup><col style="width:5%"><col style="width:16%"><col style="width:24%"><col style="width:7.5%"><col style="width:7.5%"><col style="width:7.5%"><col style="width:32.5%"></colgroup>
       <thead><tr><th colspan="7" class="ttl">Jobsite ${E(name)}</th></tr><tr><th>No</th><th>Jabatan</th><th>Nama</th><th>Plan</th><th>Actual</th><th>Vacant</th><th>Keterangan</th></tr></thead>
-      <tbody>${body}</tbody><tfoot><tr><td colspan="3">Total</td><td class="r">${sum('plan')}</td><td class="r">${sum('act')}</td><td class="r">${sum('vac')}</td><td></td></tr></tfoot></table>`;
+      <tbody>${body}</tbody><tfoot><tr><td colspan="3">Total</td><td class="c">${sum('plan')}</td><td class="c">${sum('act')}</td><td class="c">${sum('vac')}</td><td></td></tr></tfoot></table>${(() => {
+        const X = rkLuar(d); if (!X.L.length) return '';
+        return `<div class="lso"><b>Note</b> (manpower di luar SO):${X.L.map((t) => `<div>${E(t)}</div>`).join('')}<div class="lsg">Bila digabung dengan di luar SO: Plan <b>${sum('plan') + X.plan}</b> · Actual <b>${sum('act') + X.act}</b> · Vacant <b>${sum('vac') + X.vac}</b></div></div>`;
+      })()}`;
   }
   function rkName() {
     try { if (typeof PROJ !== 'undefined' && PROJ && PROJ.sites) return (typeof PROJ_CFG !== 'undefined' && PROJ_CFG.short) || 'KMB'; } catch (e) {}
@@ -506,10 +522,10 @@
       th,td{border:1px dotted #555;padding:2px 5px;height:22px;vertical-align:middle;overflow:hidden;word-wrap:break-word}
       th{font-weight:400;text-align:center;white-space:nowrap}th.ttl{background:#D9D9D9;border:1px solid #555}
       td.c{text-align:center}td.nm{font-size:10pt;line-height:1.35;padding-top:3px;padding-bottom:3px}.op{color:#C00000;font-weight:700}.ok{color:#15803D;font-weight:700}.ca{font-weight:700;color:#000}.cx{text-decoration:line-through;color:#555}.hl{color:#B45309;font-weight:800}.kp+.kp{margin-top:4px;padding-top:4px;border-top:1px dotted #999}.kl{font-size:9pt}td.kt{font-size:9.5pt;line-height:1.35;padding-top:3px;padding-bottom:3px}td.r{text-align:right;padding-right:8px}
-      tfoot td{background:#D9D9D9;border-left:0;border-right:0}tfoot td.ps{background:#fff;border:1px dotted #555;font-size:9.5pt;font-weight:700;color:#1D4ED8}
+      tfoot td{background:#D9D9D9;border-left:0;border-right:0}.lso{margin:-6px 0 16px;font-size:10.5pt;line-height:1.45}.lso .lsg{margin-top:4px;color:#1D4ED8}tfoot td.ps{background:#fff;border:1px dotted #555;font-size:9.5pt;font-weight:700;color:#1D4ED8}
       table.sum{width:62%;font-size:10pt}table.sum th,table.sum td{height:19px}table.sum tr.z td{color:#888}td.b{font-weight:700}tfoot td:first-child{border-left:1px dotted #555}tfoot td:last-child{border-right:1px dotted #555}
-    </style></head><body><h1>Rekap Manpower Planning ${E(rkName())}</h1><p class="s">Per ${rkDate()} · <span class="op">Merah</span> = posisi open · <span class="hl">HOLD</span> = rekrutmen ditunda · <span class="ok">Terisi</span> = karyawan yang sudah ada · <span class="ok">Terpenuhi</span> = tidak ada posisi open${RKO.ptk() ? ' · PTK = nomor PTK (+ due &amp; status bila jatuh tempo / hampir jatuh tempo)' : ''} · Pelamar: Nama - Tahap - Keterangan (aktif <b>tebal</b>${RKO.inact() ? ', tidak aktif <span class="cx">dicoret</span>' : ''}).</p>
-      ${sites.map(([n, d]) => rkTable(n, d)).join('')}${sites.split ? (() => { const g = rkGrand(sites); return `<table style="margin-top:-4px"><colgroup><col style="width:45%"><col style="width:7.5%"><col style="width:7.5%"><col style="width:7.5%"><col style="width:32.5%"></colgroup><tr><td style="background:#DC3737;color:#fff;font-weight:700;border:1px solid #555">TOTAL ${E(rkName())} (${sites.map(([n]) => E(n.replace(rkName(), '').trim() || n)).join(' + ')})</td><td class="r" style="background:#DC3737;color:#fff;font-weight:700;border:1px solid #555">${g.pl}</td><td class="r" style="background:#DC3737;color:#fff;font-weight:700;border:1px solid #555">${g.ac}</td><td class="r" style="background:#DC3737;color:#fff;font-weight:700;border:1px solid #555">${g.vc}</td><td style="background:#DC3737;border:1px solid #555"></td></tr></table>`; })() : ''}</body></html>`;
+    </style></head><body><h1>Rekap Manpower Planning ${E(rkName())}</h1><p class="s">Per ${rkDate()}</p>
+      ${sites.map(([n, d]) => rkTable(n, d)).join('')}${sites.split ? (() => { const g = rkGrand(sites); return `<table style="margin-top:-4px"><colgroup><col style="width:45%"><col style="width:7.5%"><col style="width:7.5%"><col style="width:7.5%"><col style="width:32.5%"></colgroup><tr><td style="background:#DC3737;color:#fff;font-weight:700;border:1px solid #555">TOTAL ${E(rkName())} (${sites.map(([n]) => E(n.replace(rkName(), '').trim() || n)).join(' + ')})</td><td class="c" style="background:#DC3737;color:#fff;font-weight:700;border:1px solid #555">${g.pl}</td><td class="c" style="background:#DC3737;color:#fff;font-weight:700;border:1px solid #555">${g.ac}</td><td class="c" style="background:#DC3737;color:#fff;font-weight:700;border:1px solid #555">${g.vc}</td><td style="background:#DC3737;border:1px solid #555"></td></tr></table>`; })() : ''}</body></html>`;
     let fr = document.getElementById('rkFrame'); if (fr) fr.remove();
     fr = document.createElement('iframe'); fr.id = 'rkFrame'; fr.setAttribute('aria-hidden', 'true');
     fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
@@ -572,8 +588,8 @@
     const XF = [], xf = (font, fill, border, align) => { XF.push(`<xf numFmtId="0" fontId="${font}" fillId="${fill}" borderId="${border}" xfId="0" applyFont="1" applyFill="1" applyBorder="1"${align ? ` applyAlignment="1"><alignment ${align}/></xf>` : '/>'}`); return XF.length - 1; };
     const S0 = xf(0, 0, 0), ST = xf(1, 0, 0), SN = xf(2, 0, 0, 'vertical="top" wrapText="1"'), SBAR = xf(0, 2, 2, 'horizontal="center" vertical="center"'),
       SH = xf(0, 0, 1, 'horizontal="center" vertical="center"'), SC = xf(0, 0, 1, 'horizontal="center" vertical="center" wrapText="1"'), SL = xf(0, 0, 1, 'horizontal="left" vertical="center" wrapText="1"'),
-      STL = xf(0, 2, 1, 'horizontal="left" vertical="center"'), STR = xf(0, 2, 1, 'horizontal="right" vertical="center"'), STE = xf(0, 2, 1),
-      SNM = xf(3, 0, 1, 'horizontal="left" vertical="center" wrapText="1"'), SNMR = xf(4, 0, 1, 'horizontal="left" vertical="center" wrapText="1"'), SPS = xf(14, 0, 1, 'horizontal="left" vertical="center" wrapText="1"');
+      STL = xf(0, 2, 1, 'horizontal="left" vertical="center"'), STR = xf(0, 2, 1, 'horizontal="center" vertical="center"'), STE = xf(0, 2, 1),
+      SNM = xf(3, 0, 1, 'horizontal="left" vertical="center" wrapText="1"'), SNMR = xf(4, 0, 1, 'horizontal="left" vertical="center" wrapText="1"'), SPS = xf(14, 0, 1, 'horizontal="left" vertical="center" wrapText="1"'), SLN = xf(10, 0, 0, 'horizontal="left" vertical="center"'), SLT = xf(0, 0, 0, 'horizontal="left" vertical="center" wrapText="1"'), SLG = xf(14, 0, 0, 'horizontal="left" vertical="center"');
     const KF = { plain: 5, act: 6, cx: 7, ok: 8, terisi: 8, lbl: 9, hold: 16 }, KS = {};
     Object.keys(KF).forEach((k) => { KS[k] = [xf(KF[k], 0, 4, 'horizontal="left" vertical="center" wrapText="1"'), xf(KF[k], 0, 3, 'horizontal="left" vertical="center" wrapText="1"')]; });
     const KEMPTY = xf(5, 0, 1, 'horizontal="left" vertical="center" wrapText="1"');
@@ -629,7 +645,7 @@
     const row = (rr, cells, ht) => rows.push(`<row r="${rr}"${ht ? ` ht="${ht}" customHeight="1"` : ''}>${cells.join('')}</row>`);
     const LH = 12.5;
     row(r, [str(1, r, ST, 'Rekap Manpower Planning ' + rkName())], 20); r++;
-    merges.push(`A${r}:G${r}`); row(r, [str(1, r, SN, 'Per ' + rkDate() + ' · ' + rkNote())], 28); r += 2;
+    merges.push(`A${r}:G${r}`); row(r, [str(1, r, SN, 'Per ' + rkDate())], 28); r += 2;
     sites.forEach(([name, d]) => {
       const R = rkRows(d), n = Math.max(7, R.length);
       merges.push(`A${r}:G${r}`); row(r, [str(1, r, SBAR, 'Jobsite ' + name)].concat([2, 3, 4, 5, 6, 7].map((c) => blank(c, r, SBAR))), 18); r++;
@@ -662,6 +678,13 @@
       row(r, [str(1, r, STL, 'Total'), blank(2, r, STE), blank(3, r, STE),
         `<c r="D${r}" s="${STR}"><f>SUM(D${first}:D${r - 1})</f><v>${S('plan')}</v></c>`, `<c r="E${r}" s="${STR}"><f>SUM(E${first}:E${r - 1})</f><v>${S('act')}</v></c>`, `<c r="F${r}" s="${STR}"><f>SUM(F${first}:F${r - 1})</f><v>${S('vac')}</v></c>`, blank(7, r, STE)], 18);
       r += 2;
+      const X = rkLuar(d);
+      if (X.L.length) {
+        r--;
+        row(r, [str(1, r, SLN, 'Note (manpower di luar SO):')], 18); r++;
+        X.L.forEach((t) => { merges.push(`A${r}:G${r}`); row(r, [str(1, r, SLT, t)], 17); r++; });
+        merges.push(`A${r}:G${r}`); row(r, [str(1, r, SLG, `Bila digabung dengan di luar SO: Plan ${S('plan') + X.plan} · Actual ${S('act') + X.act} · Vacant ${S('vac') + X.vac}`)], 18); r += 2;
+      }
     });
     if (sites.split) {
       const g = rkGrand(sites);
