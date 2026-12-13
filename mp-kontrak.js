@@ -27,6 +27,7 @@
   });
   try { const t = (location.hash || '').slice(1) || sessionStorage.getItem('mp5-page') || (typeof store !== 'undefined' && store.get('mp5-page')); if (t === 'kontrak') ui.page = 'kontrak'; } catch (e) {}
   if (!ui.kyr) ui.kyr = 'next';
+  try { ui.ktv = sessionStorage.getItem('kt-ktv') || 'habis'; } catch (e) { ui.ktv = 'habis'; }
 
   // ---------- data ----------
   function rows() {
@@ -115,7 +116,53 @@
   }
 
   // ---------- halaman ----------
+  // ---------- Riwayat Penilaian: siapa saja yang dinilai per bulan (dari riwayat kontrak, termasuk yang sudah MP Out) ----------
+  const locD = (iso) => { const d = new Date(iso); if (isNaN(d)) return null; const p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
+  function nilaiEvents() {
+    if (!privOk()) return [];
+    const src = (kind) => (PROJ.sites && typeof siteRows === 'function') ? siteRows(kind) : ((kind === 'out' ? DATA.keluar : DATA.aktif) || []).map((p, i) => ({ p, i, site: { id: WEB_ID, name: (PROJ.short || PROJ.name || '') } }));
+    const ev = [], seen = new Set();
+    [['aktif', false], ['out', true]].forEach(([kind, out]) => src(kind).forEach((r) => {
+      if (hasArea() && ui.afl !== 'all' && !areaOk(r.p.area)) return;
+      const k = r.site.id + '|' + String(r.p.nama || '').toLowerCase().trim(); if (seen.has(k)) return; seen.add(k);
+      const pv = P().row(r.site.id, r.p.nama) || {};
+      (Array.isArray(pv.kontrak) ? pv.kontrak : []).forEach((x) => { const d = x.at && locD(x.at); if (d) ev.push({ d, r, out, ke: x.ke, hasil: x.hasil, nilai: x.nilai, file: x.file, catatan: x.catatan }); });
+      const pk = pv.penilaianKini; if (pk && pk.at && locD(pk.at)) ev.push({ d: locD(pk.at), r, out, ke: null, hasil: 'Dinilai · keputusan belum', nilai: pk.nilai, file: pk.file, catatan: pk.catatan });
+    }));
+    return ev.sort((a, b) => b.d.localeCompare(a.d) || String(a.r.p.nama).localeCompare(String(b.r.p.nama)));
+  }
+  function nilaiView() {
+    const multi = !!PROJ.sites, showA = hasArea();
+    if (!privOk()) return '<div class="card"><div class="empty">🔒 Riwayat penilaian adalah data pribadi: hanya terlihat oleh Pemilik & Editor (login atau link editor atas nama email terdaftar).</div></div>';
+    const st = P().state(), E = nilaiEvents(), cur = ym(NOW());
+    const ms = [...new Set(E.map((x) => ym(x.d)).concat([cur]))].sort().reverse();
+    if (!ui.knm || !ms.includes(ui.knm)) ui.knm = cur;
+    const L = E.filter((x) => ym(x.d) === ui.knm);
+    const nP = L.filter((x) => x.hasil === 'Diperpanjang').length, nT = L.filter((x) => x.hasil === 'Tidak diperpanjang').length;
+    const hb = (x) => x.hasil === 'Diperpanjang' ? '<span class="kt-b ok">Diperpanjang</span>' : x.hasil === 'Tidak diperpanjang' ? '<span class="kt-b no">Tidak diperpanjang</span>' : `<span class="kt-b wait">${h(x.hasil || '–')}</span>`;
+    const tbl = L.length ? `<div class="tw"><table class="t kt-t"><thead><tr><th>No</th><th>Tgl Dinilai</th><th>Nama</th><th>Jabatan</th>${multi || showA ? '<th>Jobsite</th>' : ''}<th>Kontrak ke</th><th>Keputusan</th><th>Hasil Penilaian</th><th>File</th><th>Catatan</th></tr></thead><tbody>
+      ${L.map((x, n) => `<tr><td>${n + 1}</td><td class="nw">${fmt(x.d)}</td><td class="b">${h(x.r.p.nama)}${x.out ? ' <span class="kt-b no" title="Sudah MP Out">Sudah keluar</span>' : ''}</td><td>${h(x.r.p.jabatan || '')}</td>${multi ? `<td><span class="hs" style="${typeof siteTone === 'function' ? siteTone(x.r.site.id) : ''}">${h(x.r.site.name)}</span></td>` : showA ? `<td>${x.r.p.area ? h(x.r.p.area) : '–'}</td>` : ''}<td>${x.ke ? 'ke-' + h(x.ke) : '–'}</td><td>${hb(x)}</td><td>${x.nilai ? h(x.nilai) : '<span class="small">–</span>'}</td><td>${fileLink(x.file)}</td><td class="small">${h(x.catatan || '')}</td></tr>`).join('')}</tbody></table></div>`
+      : `<div class="empty">${st && st.loading ? 'Memuat riwayat…' : 'Tidak ada karyawan yang dinilai di ' + mLabel(ui.knm) + '.'}</div>`;
+    return `<div class="card"><div class="ch" style="align-items:center"><div><h2>Riwayat Penilaian · ${mLabel(ui.knm)}</h2><p>${L.length} dinilai · ${nP} diperpanjang · ${nT} tidak diperpanjang${L.length - nP - nT ? ` · ${L.length - nP - nT} keputusan belum` : ''}. Tanggal = saat penilaian / keputusan disimpan di tombol PROSES.</p></div>
+      <div class="acts"><label class="kt-msel">Bulan: <select id="ktNm">${ms.map((k) => `<option value="${k}"${k === ui.knm ? ' selected' : ''}>${mLabel(k)}${k === cur ? ' (bulan ini)' : ''} · ${E.filter((x) => ym(x.d) === k).length}</option>`).join('')}</select></label>${(typeof IS_OWNER !== 'undefined' && IS_OWNER) || (typeof DL !== 'undefined' && DL) ? '<button type="button" class="btn btn-g" id="ktNmX">Download Excel</button>' : ''}</div></div>${tbl}</div>`;
+  }
+  async function nilaiExcel() {
+    if (typeof loadXLSX === 'function') { try { await loadXLSX(); } catch (e) {} }
+    if (typeof XLSX === 'undefined') { toast('Pembuat Excel belum termuat. Periksa koneksi lalu coba lagi.', true); return; }
+    const E = nilaiEvents(), multi = !!PROJ.sites, showA = hasArea();
+    const head = ['Bulan', 'Tgl Dinilai', 'Nama', 'Jabatan'].concat(multi || showA ? ['Jobsite'] : [], ['Kontrak ke', 'Keputusan', 'Hasil Penilaian', 'File', 'Catatan', 'Status']);
+    const aoa = [head].concat(E.map((x) => [mLabel(ym(x.d)), x.d, x.r.p.nama, x.r.p.jabatan || ''].concat(multi ? [x.r.site.name] : showA ? [x.r.p.area || ''] : [], [x.ke ? 'ke-' + x.ke : '', x.hasil || '', x.nilai || '', x.file ? x.file.name : '', x.catatan || '', x.out ? 'Sudah keluar' : 'Aktif'])));
+    const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = head.map((c) => ({ wch: c === 'Nama' || c === 'File' ? 32 : c === 'Catatan' ? 30 : 16 }));
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Riwayat Penilaian');
+    XLSX.writeFile(wb, `Riwayat_Penilaian_${(PROJ.short || PROJ.name || 'Manpower').replace(/[^\w-]+/g, '_')}_${NOW()}.xlsx`);
+  }
+  const ktTabs = () => `<div class="kt-tabs"><button type="button" data-ktv="habis" class="${ui.ktv !== 'nilai' ? 'on' : ''}">Habis Kontrak</button><button type="button" data-ktv="nilai" class="${ui.ktv === 'nilai' ? 'on' : ''}">Riwayat Penilaian</button></div>`;
   function pageKontrak() {
+    if (ui.ktv === 'nilai') {
+      const multi = !!PROJ.sites;
+      return `<div class="ph"><div><div class="eyebrow">Database</div><h1>Kontrak & Penilaian</h1><p>Riwayat penilaian per bulan${multi ? (ui.jsf && ui.jsf !== 'all' ? ' · jobsite ' + h((PROJ.sites.find((x) => x.id === ui.jsf) || {}).name || '') : ' · semua jobsite') : ''}: pilih bulan untuk melihat siapa saja yang dinilai, termasuk karyawan yang sudah keluar.</p></div></div>
+        ${ktTabs()}${jsfBar('aktif')}${areaBar('aktif')}${nilaiView()}`;
+    }
     const R = rows(), cur = ym(NOW()), [y0, m0] = NOW().split('-').map(Number), nxt = ymOf(...addM(y0, m0, 1));
     const withEnd = R.filter((r) => r.akhir), noEnd = R.filter((r) => !r.akhir);
     const lewat = withEnd.filter((r) => r.d <= 0 && !r.stop), d30 = withEnd.filter((r) => r.d > 0 && r.d <= 30);
@@ -148,7 +195,7 @@
       : '<div class="empty">Tidak ada karyawan di daftar ini.</div>';
     return `<div class="ph"><div><div class="eyebrow">Database</div><h1>Kontrak & Penilaian</h1><p>Pengingat habis kontrak per bulan dari kolom Akhir Kontrak di MP Aktif${multi ? (ui.jsf && ui.jsf !== 'all' ? ' · jobsite ' + h((PROJ.sites.find((x) => x.id === ui.jsf) || {}).name || '') : ' · semua jobsite') : ''}. Klik bulan untuk melihat siapa saja yang habis kontrak.</p></div>
       <div class="acts"><details class="rkm" id="ktRk"><summary class="btn btn-g" title="Rekap habis kontrak per bulan (No, Nama, Jabatan, Akhir Kontrak)">Rekap Habis Kontrak <span aria-hidden="true">▾</span></summary><div class="rkm-p"><button type="button" data-ktr="print">Print / PDF</button><button type="button" data-ktr="xlsx">Download Excel</button></div></details>${(typeof IS_OWNER !== 'undefined' && IS_OWNER) || (typeof DL !== 'undefined' && DL) ? '<button type="button" class="btn btn-g" id="ktXlsx">Download Excel (lengkap)</button>' : ''}${penBtn()}</div></div>
-      ${jsfBar('aktif')}${ui.page === 'kontrak' ? areaBar('aktif') : ''}
+      ${ktTabs()}${jsfBar('aktif')}${ui.page === 'kontrak' ? areaBar('aktif') : ''}
       <div class="kt-sum">
         <button type="button" class="kt-c crit${ui.ksel === 'lewat' ? ' on' : ''}" data-ksel="lewat"><b>${lewat.length}</b><span>Sudah lewat, belum diproses</span></button>
         <button type="button" class="kt-c warn${ui.ksel === 'd30' ? ' on' : ''}" data-ksel="d30"><b>${d30.length}</b><span>Habis ≤ 30 hari</span></button>
@@ -422,6 +469,8 @@
     const js = t.closest('[data-jsf]'); if (js && MULTI) { e.preventDefault(); e.stopPropagation(); ui.jsf = js.dataset.jsf; try { sessionStorage.setItem('kt-jsf', ui.jsf); } catch (er) {} render(); return; }
     const gk = t.closest('[data-kgo]'); if (gk) { ui.ksel = gk.dataset.kgo; go('kontrak'); return; }
     if (ui.page !== 'kontrak' && !t.closest('#modal')) return;
+    const tv = t.closest('[data-ktv]'); if (tv) { ui.ktv = tv.dataset.ktv; try { sessionStorage.setItem('kt-ktv', ui.ktv); } catch (er) {} render(); return; }
+    if (t.closest('#ktNmX')) { nilaiExcel(); return; }
     const s = t.closest('[data-ksel]'); if (s) { ui.ksel = s.dataset.ksel; render(); return; }
     const y = t.closest('[data-kyr]'); if (y) { ui.kyr = y.dataset.kyr === 'next' ? 'next' : +y.dataset.kyr; const M = months(); if (!['lewat', 'd30', 'tanpa'].includes(ui.ksel) && !M.some((o) => o.k === ui.ksel)) ui.ksel = M[0].k; render(); return; }
     const a = t.closest('[data-kact]');
@@ -437,7 +486,10 @@
     const pf = t.closest('[data-penf]'); if (pf) { const m = document.getElementById('ktPenM'); if (m) m.open = false; penOpen(pf.dataset.penf); return; }
   }, true);
 
+  document.addEventListener('change', (e) => { if (e.target && e.target.id === 'ktNm') { ui.knm = e.target.value; render(); } });
   document.head.insertAdjacentHTML('beforeend', `<style id="kt-css">
+.kt-tabs{display:inline-flex;gap:4px;padding:4px;margin:0 0 12px;background:var(--card,#fff);border:1px solid var(--line,#ECECED);border-radius:12px}.kt-tabs button{all:unset;cursor:pointer;padding:7px 16px;border-radius:9px;font-weight:700;font-size:13px;color:var(--ink-2,#56565A)}.kt-tabs button.on{background:var(--primary,#DC3737);color:#fff}
+.kt-msel{font-size:13px;font-weight:600;display:inline-flex;gap:6px;align-items:center}.kt-msel select{font:inherit;font-weight:700;padding:6px 8px;border:1px solid var(--line,#ddd);border-radius:9px;background:var(--card,#fff)}
   .kt-jsbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0 0 12px}
   .kt-js{border:1px solid var(--line,#e8e8ea);background:#fff;border-radius:999px;padding:5px 12px;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}
   .kt-js.ah:not(.on){background:#FEF3C7;color:#92400E;border-color:#FCD34D}.kt-js.am:not(.on){background:#DBEAFE;color:#1E40AF;border-color:#93C5FD}
