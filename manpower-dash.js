@@ -336,10 +336,10 @@
         <tfoot><tr><td colspan="2">Total</td><td class="c">${T.open}</td>${C.map((k) => `<td class="c">${pelVal(T, k)}</td>`).join('')}<td class="c">${T.tot}</td></tr></tfoot></table>`;
     };
     const html = `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Rekap Pelamar Aktif ${E(rkName())}</title><style>
-      @page{size:A4;margin:10mm}*{box-sizing:border-box}body{margin:0;font-family:Calibri,"Segoe UI",Arial,sans-serif;font-size:10.5pt;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      @page{margin:10mm}*{box-sizing:border-box}body{margin:0;font-family:Calibri,"Segoe UI",Arial,sans-serif;font-size:10.5pt;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}
       h1{font-size:13pt;margin:0 0 2px}p.s{margin:0 0 10px;font-size:9.5pt;color:#444}
       table{width:100%;border-collapse:collapse;table-layout:fixed;margin:0 0 16px}tr{break-inside:avoid}thead{display:table-header-group}
-      th,td{border:1px dotted #555;padding:3px 5px;vertical-align:middle;word-wrap:break-word}th{font-weight:400;text-align:center;font-size:9.5pt;line-height:1.2}th.ttl{background:#D9D9D9;border:1px solid #555;font-size:10.5pt}
+      th,td{border:1px dotted #555;padding:3px 5px;vertical-align:middle;word-wrap:break-word}th{font-weight:400;text-align:center;font-size:9.5pt;line-height:1.2;overflow-wrap:normal;word-wrap:normal;word-break:normal;hyphens:manual}th.ttl{background:#D9D9D9;border:1px solid #555;font-size:10.5pt}
       td.c{text-align:center}td.b{font-weight:700}td.z{color:#999}tfoot td{background:#D9D9D9;font-weight:700}
     </style></head><body><h1>Rekap Pelamar Aktif per Jabatan · ${E(rkName())}</h1><p class="s">Per ${rkDate()}</p>
       ${sites.map(([n, d]) => tbl(n, d)).join('')}</body></html>`;
@@ -522,7 +522,7 @@
     if (!rkAllowed()) return;
     const sites = await rkSites();
     const html = `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Rekap MPP ${E(rkName())}</title><style>
-      @page{size:A4;margin:12mm}*{box-sizing:border-box}body{margin:0;font-family:Calibri,"Segoe UI",Arial,sans-serif;font-size:11pt;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      @page{margin:12mm}*{box-sizing:border-box}body{margin:0;font-family:Calibri,"Segoe UI",Arial,sans-serif;font-size:11pt;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}
       h1{font-size:13pt;margin:0 0 2px}p.s{margin:0 0 10px;font-size:9.5pt;color:#444}
       table{width:100%;border-collapse:collapse;table-layout:fixed;margin:0 0 16px}tr{break-inside:avoid}thead{display:table-header-group}tfoot{display:table-row-group}
       th,td{border:1px dotted #555;padding:2px 5px;height:22px;vertical-align:middle;overflow:hidden;word-wrap:break-word}

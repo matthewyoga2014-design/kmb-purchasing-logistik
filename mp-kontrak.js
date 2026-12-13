@@ -397,7 +397,7 @@
       <thead><tr><th>No</th><th>Nama</th><th>Jabatan</th>${D.jsCol ? '<th>Jobsite</th>' : ''}<th>Akhir Kontrak</th></tr></thead>
       <tbody>${g.L.map((r, i) => `<tr><td class="c">${i + 1}</td><td>${h(r.p.nama)}</td><td>${h(r.p.jabatan || '')}</td>${D.jsCol ? `<td>${h(D.jsOf(r))}</td>` : ''}<td class="c">${dShort(r.akhir)}</td></tr>`).join('')}</tbody></table></div>`;
     const html = `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Rekap Habis Kontrak ${h(D.scope)}</title><style>
-      @page{size:A4;margin:12mm}*{box-sizing:border-box}body{margin:0;font-family:Calibri,"Segoe UI",Arial,sans-serif;font-size:11pt;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      @page{margin:12mm}*{box-sizing:border-box}body{margin:0;font-family:Calibri,"Segoe UI",Arial,sans-serif;font-size:11pt;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}
       h1{font-size:14pt;margin:0 0 2px}.sub{font-size:9pt;color:#444;margin:0 0 12px}.blk{break-inside:avoid;margin:0 0 16px}.mt{font-size:11.5pt;margin:0 0 2px}
       table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{border:1px solid #000;padding:2px 6px;vertical-align:middle}th{background:#D9D9D9;font-weight:400;text-align:center}td.c{text-align:center}
     </style></head><body><h1>Rekap Habis Kontrak · ${h(D.scope)}</h1><p class="sub">${h(D.period)} · dicetak ${dShort(NOW())}</p>${D.groups.map(tbl).join('')}</body></html>`;
