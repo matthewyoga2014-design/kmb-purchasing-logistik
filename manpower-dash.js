@@ -482,7 +482,7 @@
       <thead><tr><th colspan="7" class="ttl">Jobsite ${E(name)}</th></tr><tr><th>No</th><th>Jabatan</th><th>Nama</th><th>Plan</th><th>Actual</th><th>Vacant</th><th>Keterangan</th></tr></thead>
       <tbody>${body}</tbody><tfoot><tr><td colspan="3">Total</td><td class="c">${sum('plan')}</td><td class="c">${sum('act')}</td><td class="c">${sum('vac')}</td><td></td></tr></tfoot></table>${(() => {
         const X = rkLuar(d); if (!X.L.length || RKO.luar()) return '';
-        return `<div class="lso"><b>Note</b> (manpower di luar SO):${X.L.map((t) => `<div>${E(t)}</div>`).join('')}<div class="lsg">Bila digabung dengan di luar SO: Plan <b>${sum('plan') + X.plan}</b> · Actual <b>${sum('act') + X.act}</b> · Vacant <b>${sum('vac') + X.vac}</b></div></div>`;
+        return `<div class="lso"><b>Note:</b><div class="lst">Manpower di luar SO</div>${X.L.map((t) => `<div>${E(t)}</div>`).join('')}<div class="lsg">Total gabungan (MPP + di luar SO):<br>Plan <b>${sum('plan') + X.plan}</b> · Actual <b>${sum('act') + X.act}</b> · Vacant <b>${sum('vac') + X.vac}</b></div></div>`;
       })()}`;
   }
   function rkName() {
@@ -527,7 +527,7 @@
       th,td{border:1px dotted #555;padding:2px 5px;height:22px;vertical-align:middle;overflow:hidden;word-wrap:break-word}
       th{font-weight:400;text-align:center;white-space:nowrap}th.ttl{background:#D9D9D9;border:1px solid #555}
       td.c{text-align:center}td.nm{font-size:10pt;line-height:1.35;padding-top:3px;padding-bottom:3px}.op{color:#C00000;font-weight:700}.ok{color:#15803D;font-weight:700}.ca{font-weight:700;color:#000}.cx{text-decoration:line-through;color:#555}.hl{color:#B45309;font-weight:800}.kp+.kp{margin-top:4px;padding-top:4px;border-top:1px dotted #999}.kl{font-size:9pt}td.kt{font-size:9.5pt;line-height:1.35;padding-top:3px;padding-bottom:3px}td.r{text-align:right;padding-right:8px}
-      tfoot td{background:#D9D9D9;border-left:0;border-right:0}.lso{margin:-6px 0 16px;font-size:10.5pt;line-height:1.45}.lso .lsg{margin-top:4px;color:#1D4ED8}tfoot td.ps{background:#fff;border:1px dotted #555;font-size:9.5pt;font-weight:700;color:#1D4ED8}
+      tfoot td{background:#D9D9D9;border-left:0;border-right:0}.lso{margin:-6px 0 16px;font-size:10.5pt;line-height:1.45}.lso .lst{text-decoration:underline;margin-top:2px}.lso .lsg{margin-top:10px;color:#1D4ED8}tfoot td.ps{background:#fff;border:1px dotted #555;font-size:9.5pt;font-weight:700;color:#1D4ED8}
       table.sum{width:62%;font-size:10pt}table.sum th,table.sum td{height:19px}table.sum tr.z td{color:#888}td.b{font-weight:700}tfoot td:first-child{border-left:1px dotted #555}tfoot td:last-child{border-right:1px dotted #555}
     </style></head><body><h1>Rekap Manpower Planning ${E(rkName())}</h1><p class="s">Per ${rkDate()}</p>
       ${sites.map(([n, d]) => rkTable(n, d)).join('')}${sites.split ? (() => { const g = rkGrand(sites); return `<table style="margin-top:-4px"><colgroup><col style="width:45%"><col style="width:7.5%"><col style="width:7.5%"><col style="width:7.5%"><col style="width:32.5%"></colgroup><tr><td style="background:#DC3737;color:#fff;font-weight:700;border:1px solid #555">TOTAL ${E(rkName())} (${sites.map(([n]) => E(n.replace(rkName(), '').trim() || n)).join(' + ')})</td><td class="c" style="background:#DC3737;color:#fff;font-weight:700;border:1px solid #555">${g.pl}</td><td class="c" style="background:#DC3737;color:#fff;font-weight:700;border:1px solid #555">${g.ac}</td><td class="c" style="background:#DC3737;color:#fff;font-weight:700;border:1px solid #555">${g.vc}</td><td style="background:#DC3737;border:1px solid #555"></td></tr></table>`; })() : ''}</body></html>`;
@@ -577,6 +577,7 @@
       '<font><b/><sz val="11"/><color rgb="FFB45309"/><name val="Calibri"/><family val="2"/></font>',        // 16 oranye 11
       '<font><b/><sz val="11"/><color rgb="FF1D4ED8"/><name val="Calibri"/><family val="2"/></font>',        // 17 biru 11
       '<font><b/><sz val="11"/><color rgb="FF3B2F7A"/><name val="Calibri"/><family val="2"/></font>',        // 18 ungu 11
+      '<font><u/><sz val="11"/><name val="Calibri"/><family val="2"/></font>',   // garis bawah (judul Note)
     ];
     const FILLS = [`<fill><patternFill patternType="none"/></fill>`, `<fill><patternFill patternType="gray125"/></fill>`, `<fill><patternFill patternType="solid"><fgColor rgb="FFD9D9D9"/><bgColor indexed="64"/></patternFill></fill>`, `<fill><patternFill patternType="solid"><fgColor rgb="FFFEF3C7"/><bgColor indexed="64"/></patternFill></fill>`, `<fill><patternFill patternType="solid"><fgColor rgb="FFDBEAFE"/><bgColor indexed="64"/></patternFill></fill>`, `<fill><patternFill patternType="solid"><fgColor rgb="FFEDE9FE"/><bgColor indexed="64"/></patternFill></fill>`];
     const DOT = '<color rgb="FF404040"/>';   // garis tegas (thin) agar jelas di Excel maupun pratinjau Google Drive
@@ -594,7 +595,7 @@
     const S0 = xf(0, 0, 0), ST = xf(1, 0, 0), SN = xf(2, 0, 0, 'vertical="top" wrapText="1"'), SBAR = xf(0, 2, 2, 'horizontal="center" vertical="center"'),
       SH = xf(0, 0, 1, 'horizontal="center" vertical="center"'), SC = xf(0, 0, 1, 'horizontal="center" vertical="center" wrapText="1"'), SL = xf(0, 0, 1, 'horizontal="left" vertical="center" wrapText="1"'),
       STL = xf(0, 2, 1, 'horizontal="left" vertical="center"'), STR = xf(0, 2, 1, 'horizontal="center" vertical="center"'), STE = xf(0, 2, 1),
-      SNM = xf(3, 0, 1, 'horizontal="left" vertical="center" wrapText="1"'), SNMR = xf(4, 0, 1, 'horizontal="left" vertical="center" wrapText="1"'), SPS = xf(14, 0, 1, 'horizontal="left" vertical="center" wrapText="1"'), SLN = xf(10, 0, 0, 'horizontal="left" vertical="center"'), SLT = xf(0, 0, 0, 'horizontal="left" vertical="center" wrapText="1"'), SLG = xf(14, 0, 0, 'horizontal="left" vertical="center"');
+      SNM = xf(3, 0, 1, 'horizontal="left" vertical="center" wrapText="1"'), SNMR = xf(4, 0, 1, 'horizontal="left" vertical="center" wrapText="1"'), SPS = xf(14, 0, 1, 'horizontal="left" vertical="center" wrapText="1"'), SLN = xf(10, 0, 0, 'horizontal="left" vertical="center"'), SLT = xf(0, 0, 0, 'horizontal="left" vertical="center" wrapText="1"'), SLG = xf(14, 0, 0, 'horizontal="left" vertical="center"'), SLU = xf(FONTS.length - 1, 0, 0, 'horizontal="left" vertical="center"');
     const KF = { plain: 5, act: 6, cx: 7, ok: 8, terisi: 8, lbl: 9, hold: 16 }, KS = {};
     Object.keys(KF).forEach((k) => { KS[k] = [xf(KF[k], 0, 4, 'horizontal="left" vertical="center" wrapText="1"'), xf(KF[k], 0, 3, 'horizontal="left" vertical="center" wrapText="1"')]; });
     const KEMPTY = xf(5, 0, 1, 'horizontal="left" vertical="center" wrapText="1"');
@@ -686,9 +687,12 @@
       const X = rkLuar(d);
       if (X.L.length && !RKO.luar()) {
         r--;
-        row(r, [str(1, r, SLN, 'Note (manpower di luar SO):')], 18); r++;
+        row(r, [str(1, r, SLN, 'Note:')], 18); r++;
+        row(r, [str(1, r, SLU, 'Manpower di luar SO')], 17); r++;
         X.L.forEach((t) => { merges.push(`A${r}:G${r}`); row(r, [str(1, r, SLT, t)], 17); r++; });
-        merges.push(`A${r}:G${r}`); row(r, [str(1, r, SLG, `Bila digabung dengan di luar SO: Plan ${S('plan') + X.plan} · Actual ${S('act') + X.act} · Vacant ${S('vac') + X.vac}`)], 18); r += 2;
+        r++;
+        merges.push(`A${r}:G${r}`); row(r, [str(1, r, SLG, 'Total gabungan (MPP + di luar SO):')], 17); r++;
+        merges.push(`A${r}:G${r}`); row(r, [str(1, r, SLG, `Plan ${S('plan') + X.plan} · Actual ${S('act') + X.act} · Vacant ${S('vac') + X.vac}`)], 17); r += 2;
       }
     });
     if (sites.split) {
