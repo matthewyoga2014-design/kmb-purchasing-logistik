@@ -255,7 +255,9 @@
     if (note && note.toLowerCase() === st.toLowerCase()) note = '';
     if (!note && st && st !== 'Aktif' && st !== 'Diterima') note = RK_ST[st] || st;
     if (!note && st === 'Diterima') note = 'Diterima';
-    return { k: rkActive(c) ? 'act' : 'cx', t: [c.name, rkStep(c), note].filter(Boolean).join(' - ') };
+    let step = rkStep(c);
+    if (step === 'Screening CV' && rkActive(c) && st !== 'Diterima') step = 'Lolos Screening CV';   // tgl screening diisi & masih aktif = lolos screening
+    return { k: rkActive(c) ? 'act' : 'cx', t: [c.name, step, note].filter(Boolean).join(' - ') };
   }
   function rkKet(p) {
     const cs = (Array.isArray(p.cands) ? p.cands : []).filter((c) => c && c.name);
@@ -296,7 +298,7 @@
     };
   }
   // opsi Rekap: tampilkan pelamar tidak aktif (dicoret) atau hanya yang aktif — diingat per browser
-  const RKO = { ptk: () => { try { return localStorage.getItem('rk-ptk') !== '0'; } catch (e) { return true; } }, setPtk: (v) => { try { localStorage.setItem('rk-ptk', v ? '1' : '0'); } catch (e) {} }, inact: () => { try { return localStorage.getItem('rk-inact') !== '0'; } catch (e) { return true; } }, set: (v) => { try { localStorage.setItem('rk-inact', v ? '1' : '0'); } catch (e) {} } };
+  const RKO = { luar: () => { try { return localStorage.getItem('rk-luar') === '1'; } catch (e) { return false; } }, setLuar: (v) => { try { localStorage.setItem('rk-luar', v ? '1' : '0'); } catch (e) {} }, ptk: () => { try { return localStorage.getItem('rk-ptk') !== '0'; } catch (e) { return true; } }, setPtk: (v) => { try { localStorage.setItem('rk-ptk', v ? '1' : '0'); } catch (e) {} }, inact: () => { try { return localStorage.getItem('rk-inact') !== '0'; } catch (e) { return true; } }, set: (v) => { try { localStorage.setItem('rk-inact', v ? '1' : '0'); } catch (e) {} } };
   // Ringkasan pelamar AKTIF per tahap (pelamar di posisi open; Diterima tidak dihitung)
   const RK_TH = ['Waiting Screening CV', 'Screening CV'].concat(RK_STEP);
   // Rekap Pelamar Aktif per jabatan & tahap (pelamar di posisi open; Diterima / gagal tidak dihitung)
@@ -409,7 +411,7 @@
     return { L, plan, act, vac: plan - act };
   }
   function rkRows(d) {
-    const P = ((d && Array.isArray(d.positions)) ? d.positions : []).filter((p) => !rkLuarSO(p)), m = new Map();
+    const P = ((d && Array.isArray(d.positions)) ? d.positions : []).filter((p) => RKO.luar() || !rkLuarSO(p)), m = new Map();
     // PTK (bisa dimatikan di menu Rekap): nomor PTK + status bila jatuh tempo / hampir jatuh tempo
     const ptkOf = (p) => {
       if (!RKO.ptk()) return '';
@@ -476,7 +478,7 @@
     return `<table><colgroup><col style="width:5%"><col style="width:16%"><col style="width:24%"><col style="width:7.5%"><col style="width:7.5%"><col style="width:7.5%"><col style="width:32.5%"></colgroup>
       <thead><tr><th colspan="7" class="ttl">Jobsite ${E(name)}</th></tr><tr><th>No</th><th>Jabatan</th><th>Nama</th><th>Plan</th><th>Actual</th><th>Vacant</th><th>Keterangan</th></tr></thead>
       <tbody>${body}</tbody><tfoot><tr><td colspan="3">Total</td><td class="c">${sum('plan')}</td><td class="c">${sum('act')}</td><td class="c">${sum('vac')}</td><td></td></tr></tfoot></table>${(() => {
-        const X = rkLuar(d); if (!X.L.length) return '';
+        const X = rkLuar(d); if (!X.L.length || RKO.luar()) return '';
         return `<div class="lso"><b>Note</b> (manpower di luar SO):${X.L.map((t) => `<div>${E(t)}</div>`).join('')}<div class="lsg">Bila digabung dengan di luar SO: Plan <b>${sum('plan') + X.plan}</b> · Actual <b>${sum('act') + X.act}</b> · Vacant <b>${sum('vac') + X.vac}</b></div></div>`;
       })()}`;
   }
@@ -679,7 +681,7 @@
         `<c r="D${r}" s="${STR}"><f>SUM(D${first}:D${r - 1})</f><v>${S('plan')}</v></c>`, `<c r="E${r}" s="${STR}"><f>SUM(E${first}:E${r - 1})</f><v>${S('act')}</v></c>`, `<c r="F${r}" s="${STR}"><f>SUM(F${first}:F${r - 1})</f><v>${S('vac')}</v></c>`, blank(7, r, STE)], 18);
       r += 2;
       const X = rkLuar(d);
-      if (X.L.length) {
+      if (X.L.length && !RKO.luar()) {
         r--;
         row(r, [str(1, r, SLN, 'Note (manpower di luar SO):')], 18); r++;
         X.L.forEach((t) => { merges.push(`A${r}:G${r}`); row(r, [str(1, r, SLT, t)], 17); r++; });
@@ -1111,7 +1113,7 @@
   const PR_IC = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
   function rkButton() {
     if ((ui.page !== 'dashboard' && ui.page !== 'mpp') || document.getElementById('rkBtn')) return;
-    const html = `<details class="rkm" id="rkBtn"><summary class="btn btn-g" title="Rekap Plan / Actual / Vacant / Keterangan per jobsite">${RK_IC}Rekap MPP <span aria-hidden="true">▾</span></summary><div class="rkm-p"><label class="rk-opt"><input type="checkbox" id="rkPtk" ${RKO.ptk() ? 'checked' : ''}> Tampilkan PTK</label><label class="rk-opt"><input type="checkbox" id="rkInact" ${RKO.inact() ? 'checked' : ''}> Tampilkan pelamar tidak aktif</label><button type="button" data-rk="print">${PR_IC}Print / PDF</button><button type="button" data-rk="xlsx">${XL_IC}Download Excel</button></div></details><details class="rkm" id="pelBtn"><summary class="btn btn-g" title="Jumlah pelamar aktif per jabatan & tahap (Waiting Screening CV, Screening CV, Psikotes, Interview User, dll.)">${RK_IC}Rekap Pelamar <span aria-hidden="true">▾</span></summary><div class="rkm-p"><button type="button" data-pel="print">${PR_IC}Print / PDF</button><button type="button" data-pel="xlsx">${XL_IC}Download Excel</button></div></details>`;
+    const html = `<details class="rkm" id="rkBtn"><summary class="btn btn-g" title="Rekap Plan / Actual / Vacant / Keterangan per jobsite">${RK_IC}Rekap MPP <span aria-hidden="true">▾</span></summary><div class="rkm-p"><label class="rk-opt"><input type="checkbox" id="rkPtk" ${RKO.ptk() ? 'checked' : ''}> Tampilkan PTK</label><label class="rk-opt" title="Dicentang: posisi di luar SO masuk tabel. Tidak dicentang: ditulis sebagai Note di bawah tabel."><input type="checkbox" id="rkLuar" ${RKO.luar() ? 'checked' : ''}> Gabungkan manpower di luar SO</label><label class="rk-opt"><input type="checkbox" id="rkInact" ${RKO.inact() ? 'checked' : ''}> Tampilkan pelamar tidak aktif</label><button type="button" data-rk="print">${PR_IC}Print / PDF</button><button type="button" data-rk="xlsx">${XL_IC}Download Excel</button></div></details><details class="rkm" id="pelBtn"><summary class="btn btn-g" title="Jumlah pelamar aktif per jabatan & tahap (Waiting Screening CV, Screening CV, Psikotes, Interview User, dll.)">${RK_IC}Rekap Pelamar <span aria-hidden="true">▾</span></summary><div class="rkm-p"><button type="button" data-pel="print">${PR_IC}Print / PDF</button><button type="button" data-pel="xlsx">${XL_IC}Download Excel</button></div></details>`;
     const pb = document.querySelector('#view #printBtn');
     if (pb) { pb.insertAdjacentHTML('beforebegin', html); return; }
     const hr = document.querySelector('#view .head .head-r') || document.querySelector('#view .toolbar');
@@ -1140,6 +1142,7 @@
     if (m && m.open && !(e.target.closest && e.target.closest('#rkBtn'))) m.open = false;
     if (e.target && e.target.id === 'rkInact') { RKO.set(e.target.checked); return; }
     if (e.target && e.target.id === 'rkPtk') { RKO.setPtk(e.target.checked); return; }
+    if (e.target && e.target.id === 'rkLuar') { RKO.setLuar(e.target.checked); return; }
     const pm = document.getElementById('pelBtn'), pb2 = e.target.closest && e.target.closest('[data-pel]');
     if (pm && pm.open && !(e.target.closest && e.target.closest('#pelBtn'))) pm.open = false;
     if (pb2) { e.preventDefault(); if (pm) pm.open = false; if (pb2.dataset.pel === 'xlsx') pelExcel(); else pelPrint(); return; }
