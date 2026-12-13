@@ -341,7 +341,7 @@
       table{width:100%;border-collapse:collapse;table-layout:fixed;margin:0 0 16px}tr{break-inside:avoid}thead{display:table-header-group}
       th,td{border:1px dotted #555;padding:3px 5px;vertical-align:middle;word-wrap:break-word}th{font-weight:400;text-align:center;font-size:9.5pt;line-height:1.2}th.ttl{background:#D9D9D9;border:1px solid #555;font-size:10.5pt}
       td.c{text-align:center}td.b{font-weight:700}td.z{color:#999}tfoot td{background:#D9D9D9;font-weight:700}
-    </style></head><body><h1>Rekap Pelamar Aktif per Jabatan · ${E(rkName())}</h1><p class="s">Per ${rkDate()} · jumlah pelamar aktif menurut tahap yang sedang dijalani (hanya posisi open; pelamar diterima / tidak lolos tidak dihitung). Waiting Screening CV = CV masuk, belum discreening; Screening CV = tanggal screening sudah diisi.</p>
+    </style></head><body><h1>Rekap Pelamar Aktif per Jabatan · ${E(rkName())}</h1><p class="s">Per ${rkDate()}</p>
       ${sites.map(([n, d]) => tbl(n, d)).join('')}</body></html>`;
     let fr = document.getElementById('pelFrame'); if (fr) fr.remove();
     fr = document.createElement('iframe'); fr.id = 'pelFrame'; fr.setAttribute('aria-hidden', 'true'); fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
@@ -358,7 +358,7 @@
     const cs = (c, st, t) => `<c r="${L(c)}${r}" s="${st}" t="inlineStr"><is><t xml:space="preserve">${X(t)}</t></is></c>`, cn = (c, st, v) => `<c r="${L(c)}${r}" s="${st}"><v>${v}</v></c>`, cb = (c, st) => `<c r="${L(c)}${r}" s="${st}"/>`;
     // gaya: 1 judul, 2 catatan, 3 judul jobsite (abu), 4 header, 5 isi kiri, 6 isi tengah, 7 isi tengah tebal, 8 total (abu tebal), 9 nol (abu)
     rows.push(`<row r="${r}" ht="20" customHeight="1">${cs(1, 1, 'Rekap Pelamar Aktif per Jabatan · ' + rkName())}</row>`); r++;
-    merges.push(`A${r}:${L(NC)}${r}`); rows.push(`<row r="${r}" ht="26" customHeight="1">${cs(1, 2, 'Per ' + rkDate() + ' · jumlah pelamar aktif menurut tahap yang sedang dijalani (hanya posisi open; pelamar diterima / tidak lolos tidak dihitung). Waiting Screening CV = CV masuk, belum discreening; Screening CV = tanggal screening sudah diisi.')}</row>`); r += 2;
+    merges.push(`A${r}:${L(NC)}${r}`); rows.push(`<row r="${r}" ht="16" customHeight="1">${cs(1, 2, 'Per ' + rkDate())}</row>`); r += 2;
     sites.forEach(([name, d]) => {
       const R = pelRows(d), T = pelSum(R);
       merges.push(`A${r}:${L(NC)}${r}`); rows.push(`<row r="${r}" ht="18" customHeight="1">${cs(1, 3, 'Jobsite ' + name)}${Array.from({ length: NC - 1 }, (_, i) => cb(i + 2, 3)).join('')}</row>`); r++;
