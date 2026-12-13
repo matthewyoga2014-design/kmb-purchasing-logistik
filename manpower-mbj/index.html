@@ -1949,7 +1949,7 @@ function pageMPP(D) {
       const cs = candidates(p), fl = cs.filter(inFlight), si = progIdx(p), k = ketPTK(p);
       return `<tr>
         <td>${p.no}</td>
-        <td class="${isVacant(p) ? 'vacn' : 'b'}">${esc(p.nama)}</td>
+        <td class="${isVacant(p) ? 'vacn' : 'b'}">${esc(p.nama)}${typeof mtTag === 'function' ? mtTag(p) : ''}</td>
         <td>${esc(p.jabatan)}<div class="small">${esc(p.group || p.section || '')}</div></td>
         <td>${cs.length ? `<button type="button" class="pcount" data-cands="${i}">${cs.length} Pelamar</button><div class="plist">${pstList(cs).map((x) => `<div class="${x.st === 'no' ? 'off' : 'on'}"><b>${esc(x.name)}</b>${x.st === 'no' ? '' : `<span>${x.st === 'ok' ? 'DITERIMA' : x.status === 'Hold' ? 'HOLD · ' + cLbl(x) : cLbl(x) + ' ' + cPct(x) + '%'}</span>`}</div>`).join('')}</div>` : CAN_EDIT && hasPTK(p) ? `<button type="button" class="pcount padd" data-cands="${i}" title="Tambah pelamar untuk posisi ini">+ Tambah Pelamar</button>` : '<span class="dash">-</span>'}</td>
         <td class="ket">${esc((cs.length ? ketFromCands([...(p.cands || []).filter((c) => ST_OF(c.status) !== 'no'), ...(p.cands || []).filter((c) => ST_OF(c.status) === 'no')]) : p.ket) || '-')}</td>
@@ -4780,7 +4780,7 @@ try { const f = sessionStorage.getItem('mp5-flash'); if (f) { sessionStorage.rem
   }, true);
   try { after(); } catch (e) {}
 })();
-</script><!--/permx--><script src="../spreadsheet-inline.js?v=20261125c"></script><script src="../unit-population-detail.js?v=20261213a"></script><script src="../mp-private.js?v=20261207c"></script><script src="../mp-cols.js?v=20261207c"></script><script src="../activity-log.js?v=20261123k" data-kind="manpower"></script><script src="../otp-login.js?v=20261123k"></script><script src="../form-data-karyawan.js?v=20261123k"></script><script src="../candidate-resume.js?v=20261123k"></script><script src="../manpower-dash.js?v=20261213d"></script><script id="portal-name-sync">
+</script><!--/permx--><script src="../spreadsheet-inline.js?v=20261125c"></script><script src="../unit-population-detail.js?v=20261213a"></script><script src="../mp-private.js?v=20261207c"></script><script src="../mp-cols.js?v=20261207c"></script><script src="../activity-log.js?v=20261123k" data-kind="manpower"></script><script src="../otp-login.js?v=20261123k"></script><script src="../form-data-karyawan.js?v=20261123k"></script><script src="../candidate-resume.js?v=20261123k"></script><script src="../manpower-dash.js?v=20261213e"></script><script id="portal-name-sync">
 // Nama portal mengikuti "Edit nama portal" di Monitoring MPP Achievement (tabel portal_display_settings).
 (function () {
   var KEY = 'portal-name:' + 'mbj';
@@ -4828,7 +4828,7 @@ try { const f = sessionStorage.getItem('mp5-flash'); if (f) { sessionStorage.rem
 <script>window.KTA_SYSTEM_LINKS = { repo: 'matthewyoga2014-design/kmb-purchasing-logistik', path: 'manpower-mbj/index.html', supabase: 'https://supabase.com/dashboard/project/yoviojbfyvgpllxisjvy', script: 'https://script.google.com/d/1Wvtoe-H4gmyVkA-UDI2g0A19dLa1EjKvMjLmtTl7ktsGJ-zDGymcb-Fx/edit', drive: 'https://drive.google.com/drive/folders/11RTwJfP21J8Yna8_jQg_CeqCATwi5UcG' };</script>
 <script src="../kta-ops.js?v=20261123k"></script>
 <script src="../kta-approval.js?v=20261205a"></script>
-<script src="../print-pilih.js?v=20261123s"></script><script src="../mp-kontrak.js?v=20261213c"></script><script src="../mp-grafik.js?v=20261212d"></script>
+<script src="../print-pilih.js?v=20261123s"></script><script src="../mp-kontrak.js?v=20261213c"></script><script src="../mp-mutasi.js?v=20261213a"></script><script src="../mp-grafik.js?v=20261212d"></script>
 <script>/* Pilihan Print: sheet ini / keseluruhan */
 (function () {
   if (!window.PrintPilih) return;

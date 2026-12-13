@@ -413,7 +413,7 @@
       const hold = /^hold$/i.test(String(p.status || '').trim());
       const open = vac || /^(open|continue|hold)$/i.test(String(p.status || '').trim());   // vacant, atau masih terisi tapi posisi open/hold (mau diganti)
       if (!vac) r.act++;
-      if (!vac) (open ? r.repl : r.filled).push(nm);
+      if (!vac) (open ? r.repl : r.filled).push(nm + (typeof mtSuffix === 'function' ? mtSuffix(p) : ''));
       if (!open) return;
       const cs = (Array.isArray(p.cands) ? p.cands : []).filter((c) => c && c.name);
       const act = cs.filter(rkActive), fail = RKO.inact() ? cs.filter((c) => !rkActive(c)) : [];
