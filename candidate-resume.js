@@ -21,7 +21,7 @@
 
   // tahap 0 = lamaran/sourcing, 1..7 = tanggal di form (Psikologi Test … Induksi)
   // MCU & FU MCU satu tahap: FU MCU hanya bila diperlukan
-  const STAGES = ['Lamaran / Sourcing', 'Screening CV', 'Psikologi Test', 'Interview User', 'Offering Letter', 'MCU / FU MCU', 'On Site', 'Induksi'];
+  const STAGES = ['Waiting Screening CV', 'Screening CV', 'Psikologi Test', 'Interview User', 'Offering Letter', 'MCU / FU MCU', 'On Site', 'Induksi'];
   const LAST = STAGES.length - 1;
   const UP_OF_STAGE = { 0: ['sumber'], 1: ['scr'], 2: ['st0'], 3: ['st1'], 4: ['st2'], 5: ['st3'], 7: ['st6'] };
   const UP_LABEL = { sumber: 'Berkas Lamaran / CV', scr: 'Hasil Screening CV', st0: 'Hasil Psikologi Test', st1: 'Hasil Interview User', st2: 'Offering Letter (dokumen)', st3: 'Hasil MCU', st6: 'Bukti Induksi' };

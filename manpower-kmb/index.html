@@ -1064,11 +1064,11 @@ function resumeVacant(D) {
   const entries = Object.entries(D.vacJab).sort((a, b) => b[1].length - a[1].length);
   return `<div class="rgrid">${entries.map(([j, ps]) => {
     const cs = ps.flatMap((p) => candidates(p)); const act = cs.filter((c) => c.st === 'pr' || c.st === 'hd');
-    const hi = Math.max(0, ...ps.filter(isOpen).map((x) => progIdx(x)));
-    const byStage = {}; ps.forEach((p) => { const k = STAGE_UP[stageIdx(p)]; byStage[k] = (byStage[k] || 0) + 1; });
+    const pvs = ps.filter(isOpen).map((x) => progView(x, progIdx(x))), top = pvs.reduce((m, v) => (v.pct > m.pct ? v : m), { pct: 0, lbl: STAGE_UP[0] });
+    const byStage = {}; ps.forEach((p) => { const k = progView(p, progIdx(p)).lbl; byStage[k] = (byStage[k] || 0) + 1; });
     return `<div class="rcard"><div class="hd"><span class="nb">${ps.length}</span>${esc(j)}</div>
       <div class="l1">${act.length} pelamar untuk ${ps.length} vacant</div>
-      <div class="l2">Progress kandidat tertinggi: <b>${STAGE_UP[hi]} (${STAGE_PCT[hi]}%)</b></div>
+      <div class="l2">Progress kandidat tertinggi: <b>${top.lbl} (${top.pct}%)</b></div>
       <div class="l3">${cs.length} kandidat tercatat • ${cs.filter((c) => c.st === 'no').length} tidak lolos</div>
       <div class="l3">${Object.entries(byStage).map(([k, n]) => `${n}× ${k}`).join(' • ')}</div>
       <button type="button" class="more" data-detail="${esc(j)}">Lihat detail →</button></div>`;
@@ -4787,7 +4787,7 @@ try { const f = sessionStorage.getItem('mp5-flash'); if (f) { sessionStorage.rem
   }, true);
   try { after(); } catch (e) {}
 })();
-</script><!--/permx--><script src="../spreadsheet-inline.js?v=20261125c"></script><script src="../unit-population-detail.js?v=20261213a"></script><script src="../mp-private.js?v=20261213f"></script><script src="../mp-cols.js?v=20261207c"></script><script src="../activity-log.js?v=20261123k" data-kind="manpower"></script><script src="../otp-login.js?v=20261123k"></script><script src="../form-data-karyawan.js?v=20261123k"></script><script src="../candidate-resume.js?v=20261123k"></script><script src="../manpower-dash.js?v=20261213h"></script><script id="portal-name-sync">
+</script><!--/permx--><script src="../spreadsheet-inline.js?v=20261125c"></script><script src="../unit-population-detail.js?v=20261213a"></script><script src="../mp-private.js?v=20261213f"></script><script src="../mp-cols.js?v=20261207c"></script><script src="../activity-log.js?v=20261123k" data-kind="manpower"></script><script src="../otp-login.js?v=20261123k"></script><script src="../form-data-karyawan.js?v=20261123k"></script><script src="../candidate-resume.js?v=20261213a"></script><script src="../manpower-dash.js?v=20261213h"></script><script id="portal-name-sync">
 // Nama portal mengikuti "Edit nama portal" di Monitoring MPP Achievement (tabel portal_display_settings).
 (function () {
   var KEY = 'portal-name:' + 'kmb';
