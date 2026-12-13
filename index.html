@@ -510,7 +510,7 @@ let REG_DONE = false;
 async function loadRegistry() {
   if (REG_DONE) return; REG_DONE = true;
   try {
-    const { data } = await S.sb.from('kta_apps').select('app_id,name,portal,url').order('sort');
+    const { data } = await S.sb.from('kta_apps').select('app_id,name,portal,url').eq('active', true).order('sort');
     window.KTA_APPS = data || [];
     (data || []).forEach((r) => {
       if (!/^[a-z0-9-]+\/$/.test(r.url || '')) return;
@@ -1126,4 +1126,4 @@ async function init() {
 }
 init();
 </script>
-<script src="kta-ops.js?v=20261123k"></script><script src="activity-page.js?v=20261213b"></script><script src="otp-login.js?v=20261123k"></script></body></html>
+<script src="kta-ops.js?v=20261123k"></script><script src="activity-page.js?v=20261213c"></script><script src="otp-login.js?v=20261123k"></script></body></html>
