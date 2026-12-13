@@ -519,10 +519,26 @@
           const rec={...it,id:it.id||uid()};delete rec._expand;
           return rec;
         });
+        // Jenis unit yang sama (nama sama, huruf besar/kecil & spasi diabaikan, lokasi sama) otomatis digabung jadi satu baris
+        const area0=(u&&u.area)||((typeof ui!=='undefined'&&ui.area&&ui.area!=='semua')?ui.area:'');
+        const keyOf=(x)=>String(x&&x.unit||"").toLocaleLowerCase("id-ID").replace(/\s+/g," ").trim()+"|"+String(x&&x.area||"");
+        const myKey=keyOf({unit:v.unit,area:area0});
+        const twin=(DATA.units||[]).findIndex((x,i)=>i!==idx&&keyOf(x)===myKey);
+        if(twin>=0){
+          const have=new Set(recordsOf(DATA.units[twin]).map(d=>String(d.lambung||"").toLowerCase().replace(/\s+/g,"")).filter(Boolean));
+          const dup=cleaned.find(d=>have.has(String(d.lambung||"").toLowerCase().replace(/\s+/g,"")));
+          if(dup)return setError("Nomor Lambung "+dup.lambung+" sudah ada di "+DATA.units[twin].unit+". Hapus salah satunya dulu.");
+        }
         return commit(S=>{
-          const rec={...(u||((typeof ui!=='undefined'&&ui.area&&ui.area!=='semua')?{area:ui.area}:{})),unit:v.unit,jumlah:finalJumlah,catatan:v.catatan,details:cleaned};
+          const rec={...(u||(area0?{area:area0}:{})),unit:String(v.unit).replace(/\s+/g," ").trim(),jumlah:finalJumlah,catatan:v.catatan,details:cleaned};
           if(u)S.units[idx]=rec;else S.units.push(rec);
-        },u?"Data populasi dan detail unit diperbarui.":"Jenis unit ditambahkan.");
+          if(twin>=0){
+            const me=u?idx:S.units.length-1,keep=Math.min(me,twin),drop=Math.max(me,twin),a=S.units[keep],b=S.units[drop];
+            const det=[...recordsOf(a),...recordsOf(b)];
+            S.units[keep]={...a,jumlah:Math.max((Number(a.jumlah)||0)+(Number(b.jumlah)||0),det.length),details:det,catatan:[a.catatan,b.catatan].filter(Boolean).filter((x,i,arr)=>arr.indexOf(x)===i).join(" · ")};
+            S.units.splice(drop,1);
+          }
+        },twin>=0?"Jenis unit sama, otomatis digabung dengan "+DATA.units[twin].unit+".":u?"Data populasi dan detail unit diperbarui.":"Jenis unit ditambahkan.");
       }
     });
     const form=document.getElementById("frm"),err=document.getElementById("ferr");
