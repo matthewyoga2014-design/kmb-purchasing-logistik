@@ -179,6 +179,8 @@
     // perlu perhatian
     const noDec = K['BELUM ADA KEPUTUSAN'] || 0;
     let kLewat = 0, k30 = 0;
+    let rpSoon = 0;
+    try { (D.P || DATA.positions || []).forEach((p) => { const r = p.replace; if (!r || !r.keluar || /^vacant$/i.test(String(p.nama || ''))) return; if ((p.cands || []).some((c) => c && c.status === 'Diterima' && String(c.name).trim().toLowerCase() !== String(r.nama).trim().toLowerCase())) return; if (diff(r.keluar, TODAY) <= 14) rpSoon++; }); } catch (e) {}
     try { (DATA.aktif || []).forEach((a) => { if (!/^\d{4}-\d{2}-\d{2}/.test(a.akhir || '')) return; const d = diff(a.akhir, TODAY); if (d <= 0) kLewat++; else if (d <= 30) k30++; }); } catch (e) {}
     const att = [
       [late, 'r', 'PTK sudah jatuh tempo', 'posisi melewati due date dan belum terisi', 'data-dsub="vacant"'],
@@ -186,6 +188,7 @@
       [noDec, 'v', 'Posisi kosong belum ada keputusan', 'belum ditetapkan Open / Hold / Close', 'data-go="mpp"'],
       [kLewat, 'r', 'Kontrak sudah lewat, belum diproses', 'perpanjang atau MP OUT', 'data-kgo="lewat"'],
       [k30, 'a', 'Kontrak habis ≤ 30 hari', 'siapkan penilaian & keputusan', 'data-kgo="d30"'],
+      [rpSoon, 'r', 'Replacement belum ada pengganti', 'karyawan keluar ≤ 14 hari, pengganti belum Diterima', 'data-go="mpp"'],
     ].filter((x) => x[0] > 0);
     const attHtml = att.length ? att.map(([n, c, t, d, go]) => `<button type="button" class="rk-at ${c}" ${go}><b>${n}</b><span><strong>${t}</strong><small>${d}</small></span><em>→</em></button>`).join('')
       : '<div class="rk-ok">✓ Tidak ada yang perlu ditindaklanjuti hari ini.</div>';
