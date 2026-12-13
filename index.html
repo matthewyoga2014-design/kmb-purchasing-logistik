@@ -500,9 +500,29 @@ async function redeemInvite() {
 async function loadApps() {
   S.apps = {};
   if (!S.user) return;
-  const { data } = await S.sb.rpc('kta_my_apps');
+  const [{ data }] = await Promise.all([S.sb.rpc('kta_my_apps'), loadRegistry()]);
   (data || []).forEach((x) => { S.apps[x.app_id] = x.role; });
   loadPending();
+}
+// Daftar web pusat (tabel kta_apps): web baru yang belum ditulis di kode otomatis
+// dapat kartu Beranda, tab Akses & Bagikan, dan pilihan di filter Aktivitas.
+let REG_DONE = false;
+async function loadRegistry() {
+  if (REG_DONE) return; REG_DONE = true;
+  try {
+    const { data } = await S.sb.from('kta_apps').select('app_id,name,portal,url').order('sort');
+    window.KTA_APPS = data || [];
+    (data || []).forEach((r) => {
+      if (!/^[a-z0-9-]+\/$/.test(r.url || '')) return;
+      if (!SUBS.some((x) => x.app === r.app_id) && !MPP.some((x) => x.app === r.app_id)) SUBS.push({ app: r.app_id, key: r.app_id, name: r.name, url: r.url, portal: r.portal });
+      const known = WEBS.some((w) => w.key === r.app_id || (WAPP[w.key] && WAPP[w.key]().includes(r.app_id)));
+      if (!known) {
+        WEBS.push({ key: r.app_id, title: r.portal, url: r.url, icon: 'note', tile: 't4', show: () => !!roleOf(r.app_id) });
+        WAPP[r.app_id] = () => [r.app_id];
+        if (!WDESC[r.app_id]) WDESC[r.app_id] = () => r.name;
+      }
+    });
+  } catch (e) { console.warn('kta_apps', e); }
 }
 async function loadPending() {
   const apps = staffApps().map((s) => s.app); S.pend = {};
@@ -1106,4 +1126,4 @@ async function init() {
 }
 init();
 </script>
-<script src="kta-ops.js?v=20261123k"></script><script src="activity-page.js?v=20261213a"></script><script src="otp-login.js?v=20261123k"></script></body></html>
+<script src="kta-ops.js?v=20261123k"></script><script src="activity-page.js?v=20261213b"></script><script src="otp-login.js?v=20261123k"></script></body></html>
