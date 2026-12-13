@@ -367,6 +367,7 @@ const I = {
   truck: '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 16h13l3-5h3v5h-1M4 16V9h7l3 3" stroke="#fff" stroke-width="1.9" stroke-linejoin="round"/><circle cx="7" cy="17.5" r="1.8" stroke="#fff" stroke-width="1.8"/><circle cx="17" cy="17.5" r="1.8" stroke="#fff" stroke-width="1.8"/></svg>',
   ai: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="3" stroke="#fff" stroke-width="2"/><path d="M12 3v4M9 12h.01M15 12h.01M9.5 15.5h5" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>',
   test: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2" stroke="#fff" stroke-width="1.9"/><path d="M9 4V3h6v1M8.5 11l2 2 4-4M8.5 17h7" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  wrench: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z" stroke="#fff" stroke-width="1.9" stroke-linejoin="round"/></svg>',
   note: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7" stroke="#fff" stroke-width="1.9" stroke-linejoin="round"/></svg>',
 };
 // sub-portal MPP (satu kartu per jobsite) + APD + tahap 2
@@ -390,12 +391,14 @@ const WEBS = [
   { key: 'psikotest', title: 'Psikotest & Uji Kompetensi', url: 'psikotest-mekanik/', icon: 'test', tile: 't5', show: () => !!roleOf('psikotest') },
   { key: 'kantor', title: 'Kantor Monitoring', url: 'kantor-ai/', icon: 'ai', tile: 't5', show: () => isOwner() },
   { key: 'rekondisi', title: 'Monitoring Rekondisi Vessel & Dolly', url: 'monitoring-rekondisi/', icon: 'truck', tile: 't3', show: () => !!roleOf('rekondisi') },
+  { key: 'tools', title: 'Monitoring Tools & Consumable', url: 'monitoring-tools/', icon: 'wrench', tile: 't2', show: () => !!roleOf('tools') },
 ];
 const SUBS = [...MPP.map((s) => ({ ...s, portal: 'Monitoring MPP' })), { ...APD, portal: 'Monitoring APD' },
   { app: 'unit-monitoring', key: 'unit', name: 'Monitoring Unit', url: 'monitoring-unit/', portal: 'Monitoring Unit' },
   { app: 'notulensi', key: 'notulensi', name: 'Notulensi', url: 'notulensi/', portal: 'Notulensi' },
   { app: 'psikotest', key: 'psikotest', name: 'Psikotest', url: 'psikotest-mekanik/', portal: 'Psikotest' },
-  { app: 'rekondisi', key: 'rekondisi', name: 'Rekondisi', url: 'monitoring-rekondisi/', portal: 'Monitoring Rekondisi' }];
+  { app: 'rekondisi', key: 'rekondisi', name: 'Rekondisi', url: 'monitoring-rekondisi/', portal: 'Monitoring Rekondisi' },
+  { app: 'tools', key: 'tools', name: 'Tools & Consumable', url: 'monitoring-tools/', portal: 'Monitoring Tools & Consumable' }];
 const subOf = (app) => SUBS.find((s) => s.app === app);
 const MENUS = {
   mpp: [['dashboard', 'Dashboard', 1], ['mpp', 'MPP (Manpower Planning)'], ['pelamar', 'Data Pelamar'], ['org', 'Struktur Organisasi'], ['karyawan', 'MP Aktif & MP Out'], ['unit', 'Populasi Unit'], ['excel', 'Download Excel (tombol Excel di atas)', 'x'], ['setting', 'Pengaturan (sinkron Excel, backup, akses)', 's']],
@@ -620,8 +623,8 @@ function whoUI() {
 
 
 // ---------- tema merah koral: menu samping + beranda ----------
-const WDESC = { mpp: () => MPP.filter((p) => roleOf(p.app)).map((p) => p.name).join(' · '), apd: () => 'Stok, permintaan & pembagian APD', unit: () => 'Rencana kirim & perjalanan unit', notulensi: () => 'Notulen & tindak lanjut rapat', psikotest: () => 'Tes & penilaian kompetensi mekanik', kantor: () => 'Ringkasan kerja harian Pemilik', rekondisi: () => 'KMB · Trinanda · timeframe, aktual, MOL' };
-const WAPP = { mpp: () => MPP.map((p) => p.app), apd: () => ['apd'], unit: () => ['unit-monitoring'], notulensi: () => ['notulensi'], psikotest: () => ['psikotest'], rekondisi: () => ['rekondisi'], kantor: () => [] };
+const WDESC = { mpp: () => MPP.filter((p) => roleOf(p.app)).map((p) => p.name).join(' · '), apd: () => 'Stok, permintaan & pembagian APD', unit: () => 'Rencana kirim & perjalanan unit', notulensi: () => 'Notulen & tindak lanjut rapat', psikotest: () => 'Tes & penilaian kompetensi mekanik', kantor: () => 'Ringkasan kerja harian Pemilik', rekondisi: () => 'KMB · Trinanda · timeframe, aktual, MOL', tools: () => 'Pemenuhan tools & stok consumable per jobsite' };
+const WAPP = { mpp: () => MPP.map((p) => p.app), apd: () => ['apd'], unit: () => ['unit-monitoring'], notulensi: () => ['notulensi'], psikotest: () => ['psikotest'], rekondisi: () => ['rekondisi'], tools: () => ['tools'], kantor: () => [] };
 const RNAME = { owner: 'Pemilik', editor: 'Editor', viewer: 'Pelihat' };
 const SV = (d) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const SI = { home: SV('<path d="M3 11l9-7 9 7v9h-6v-6H9v6H3z"/>'), act: SV('<path d="M3 12h4l3-8 4 16 3-8h4"/>'), share: SV('<path d="M4 12v7h16v-7M12 3v13M7 8l5-5 5 5"/>'), guide: SV('<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5V14M12 17h.01"/>'),
