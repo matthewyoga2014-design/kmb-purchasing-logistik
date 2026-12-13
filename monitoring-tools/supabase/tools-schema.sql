@@ -303,3 +303,7 @@ grant execute on function public.tc_read(text), public.tc_save_tool(text,jsonb,t
   public.tc_opname(text,text,text,jsonb,text), public.tc_delete(text,text,uuid), public.tc_save_site(text,jsonb),
   public.tc_delete_site(text,text), public.tc_log_list(text,text,int) to anon, authenticated;
 grant execute on function public.tc_links(), public.tc_link_extend(text) to authenticated;
+
+-- 12) Riwayat Tools & Consumable ikut masuk ke web Aktivitas portal (kta_activity_log, app = 'tools')
+--     Diterapkan sebagai migration "tools_log_to_activity": fungsi tc_activity_label, tc_activity_row,
+--     trigger tc_log_to_activity (after insert on tc_log) + salinan riwayat lama.
