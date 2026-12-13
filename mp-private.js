@@ -515,7 +515,7 @@
         'Tanggal Masuk', 'Masa Kerja', 'Jenis Kelamin', 'Agama', 'Tempat Lahir', 'Tgl Lahir', 'Umur', 'Pendidikan Terakhir', 'Alamat Domisili', 'Alamat Lengkap', 'Keterangan', 'Tempat Bekerja', 'Site',
         'No Rekening', 'Nama Bank', 'Nama Pemilik Rekening', 'Nomor BPJS Kesehatan', 'Nomor BPJS Ketenagakerjaan', 'Nama Ibu', 'Pendidikan Terakhir Ibu', 'Pekerjaan Ibu', 'Nama Ayah', 'Pendidikan Terakhir Ayah', 'Pekerjaan Ayah'];
       for (let n = 1; n <= 4; n++) head.push(`Saudara Kandung (${n})`, `Jenis Kelamin (${n})`, `Tanggal Lahir (${n})`);
-      head.push('Emergency - Nama', 'Emergency - Hubungan', 'Emergency - Nomor Telepon', 'Emergency - WhatsApp', 'Status Perkawinan', 'Blok Kamar', 'Keterangan Mess', 'Verifikasi Data', 'Catatan Kepegawaian');
+      head.push('Emergency - Nama', 'Emergency - Hubungan', 'Emergency - Nomor Telepon', 'Emergency - WhatsApp', 'Status Perkawinan', 'Blok Kamar', 'Keterangan Mess');
       if (PROJ.sites) head.push('Jobsite');
       if (kind === 'out') head.push('Tanggal Keluar', 'Alasan Keluar');
       const aoa = [head];
@@ -525,7 +525,7 @@
           dt(p.masuk), p.masuk ? masaKerja(p.masuk, p.keluar) : '', p.jk || '', d.agama || '', d.tmpLahir || '', dt(d.tglLahir), umur(d.tglLahir), p.pendidikan || '', d.alamatDom || '', d.alamat || '', p.kategori || '', d.tempatKerja || '', p.site || '',
           d.rek || '', d.bank || '', d.rekNama || '', d.bpjsKes || '', d.bpjsTk || '', d.ibu || '', d.ibuPend || '', d.ibuKerja || '', d.ayah || '', d.ayahPend || '', d.ayahKerja || ''];
         for (let n = 1; n <= 4; n++) row.push(d[`sdr${n}`] || '', d[`sdr${n}Jk`] || '', dt(d[`sdr${n}Tgl`]));
-        row.push(d.emNama || '', d.emHub || '', d.emHp || '', d.emWa || '', d.status || '', d.kamar || '', d.ketMess || '', p.statusData || '', p.catatanHR || '');
+        row.push(d.emNama || '', d.emHub || '', d.emHp || '', d.emWa || '', d.status || '', d.kamar || '', d.ketMess || '');
         if (PROJ.sites) row.push(r.site ? r.site.name : '');
         if (kind === 'out') row.push(dt(p.keluar), p.alasan || '');
         aoa.push(row);

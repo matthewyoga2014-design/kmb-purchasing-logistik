@@ -1180,8 +1180,6 @@ const MP_COLS = [
   ['kategori', 'Keterangan', (p) => esc(p.kategori || ''), false],
   ['site', 'Site', (p) => esc(p.site || ''), false],
   ['pendidikan', 'Pendidikan', (p) => esc(p.pendidikan || ''), true],
-  ['statusData', 'Verifikasi Data', (p) => esc(p.statusData || ''), false],
-  ['catatanHR', 'Catatan Kepegawaian', (p) => esc(p.catatanHR || ''), false],
 ];
 // ---------- tombol cetak Form Data Karyawan (lihat ../form-data-karyawan.js) ----------
 function fdkBtn(p, site, siteId) {
@@ -1412,8 +1410,6 @@ const MP_FIELDS = () => [
   { k: 'kategori', label: 'Keterangan (Ring)', type: 'select', options: [['', '—'], 'Ring 1', 'Ring 2', 'Ring 3', 'Nasional'] },
   { k: 'site', label: 'Site', list: ['TRA'] },
   { k: 'pendidikan', label: 'Pendidikan Terakhir', type: 'select', options: [['','—'],'SD','SMP','SMA','SMK','D1','D2','D3','DIII','S1','S2','S3'] },
-  { k: 'statusData', label: 'Verifikasi Data Kepegawaian', type: 'select', options: [['','—'],'Terverifikasi','Perlu Verifikasi'] },
-  { k: 'catatanHR', label: 'Catatan Kepegawaian' },
 ];
 function mpForm(kind, idx) {
   const list = kind === 'out' ? DATA.keluar : DATA.aktif;
@@ -1428,7 +1424,7 @@ function mpForm(kind, idx) {
     fields, danger: p ? { label: 'Hapus data' } : null,
     onSave: (v) => commit((S) => {
       const L = kind === 'out' ? S.keluar : S.aktif;
-      const rec = { nama: v.nama, jabatan: v.jabatan, dept: v.dept, level: v.level, kontrak: v.kontrak, masuk: v.masuk, akhir: v.akhir, poh: v.poh, jk: v.jk, kategori: v.kategori, site: v.site, pendidikan: v.pendidikan, statusData: v.statusData, catatanHR: v.catatanHR };
+      const rec = { nama: v.nama, jabatan: v.jabatan, dept: v.dept, level: v.level, kontrak: v.kontrak, masuk: v.masuk, akhir: v.akhir, poh: v.poh, jk: v.jk, kategori: v.kategori, site: v.site, pendidikan: v.pendidikan };
       if (kind === 'out') { rec.keluar = v.keluar; rec.alasan = v.alasan; }
       if (p) L[idx] = { ...L[idx], ...rec }; else L.push(rec);
       if (!p && v.fill !== null && v.fill !== undefined && v.fill !== '') { const pos = S.positions[+v.fill]; if (pos) pos.nama = v.nama; }
@@ -1472,8 +1468,8 @@ async function save(filename, data) {
 }
 const MPP_HEAD = ['No', 'Section', 'Sub-section', 'Nama', 'Jabatan', 'Keterangan', 'PIC', 'PTK', 'Tanggal Pengajuan PTK', 'Psikologi Test', 'Interview User', 'Offering Latter', 'MCU', 'FU MCU', 'On Site', 'Induksi', 'Due Date', 'Status', 'Tanggal Close', 'Keterangan PTK', 'Lama Closing (Hari)'];
 const mppRow = (p) => [p.no, p.section, p.group, p.nama, p.jabatan, p.ket, p.pic, p.ptk, p.aju, ...p.stages, p.due, p.status, p.close, ketPTK(p), isClose(p) ? diff(p.close, p.aju) : ''];
-const MP_HEAD = ['No', 'Nama', 'Jabatan', 'Departemen', 'Level', 'Status Kontrak', 'Tanggal Masuk', 'Akhir Kontrak', 'POH', 'Jenis Kelamin', 'Keterangan', 'Site', 'Pendidikan Terakhir', 'Verifikasi Data', 'Catatan Kepegawaian'];
-const mpRow = (p, i) => [i + 1, p.nama, p.jabatan, p.dept, p.level, p.kontrak, p.masuk, p.akhir, p.poh, p.jk, p.kategori, p.site, p.pendidikan, p.statusData, p.catatanHR];
+const MP_HEAD = ['No', 'Nama', 'Jabatan', 'Departemen', 'Level', 'Status Kontrak', 'Tanggal Masuk', 'Akhir Kontrak', 'POH', 'Jenis Kelamin', 'Keterangan', 'Site', 'Pendidikan Terakhir'];
+const mpRow = (p, i) => [i + 1, p.nama, p.jabatan, p.dept, p.level, p.kontrak, p.masuk, p.akhir, p.poh, p.jk, p.kategori, p.site, p.pendidikan];
 function exportCSV(kind) {
   if (kind === 'mpp') return save('MPP_BUPR.csv', csvOf(MPP_HEAD, DATA.positions.map(mppRow)));
   if (kind === 'aktif') return save('MP_Aktif_BUPR.csv', csvOf(MP_HEAD, DATA.aktif.map(mpRow)));
@@ -4778,7 +4774,7 @@ try { const f = sessionStorage.getItem('mp5-flash'); if (f) { sessionStorage.rem
   }, true);
   try { after(); } catch (e) {}
 })();
-</script><!--/permx--><script src="../spreadsheet-inline.js?v=20261125c"></script><script src="../unit-population-detail.js?v=20261213a"></script><script src="../mp-private.js?v=20261207c"></script><script src="../mp-cols.js?v=20261207c"></script><script src="../activity-log.js?v=20261123k" data-kind="manpower"></script><script src="../otp-login.js?v=20261123k"></script><script src="../form-data-karyawan.js?v=20261123k"></script><script src="../candidate-resume.js?v=20261123k"></script><script src="../manpower-dash.js?v=20261213e"></script><script id="portal-name-sync">
+</script><!--/permx--><script src="../spreadsheet-inline.js?v=20261125c"></script><script src="../unit-population-detail.js?v=20261213a"></script><script src="../mp-private.js?v=20261213f"></script><script src="../mp-cols.js?v=20261207c"></script><script src="../activity-log.js?v=20261123k" data-kind="manpower"></script><script src="../otp-login.js?v=20261123k"></script><script src="../form-data-karyawan.js?v=20261123k"></script><script src="../candidate-resume.js?v=20261123k"></script><script src="../manpower-dash.js?v=20261213e"></script><script id="portal-name-sync">
 // Nama portal mengikuti "Edit nama portal" di Monitoring MPP Achievement (tabel portal_display_settings).
 (function () {
   var KEY = 'portal-name:' + 'bupr';
@@ -4825,8 +4821,8 @@ try { const f = sessionStorage.getItem('mp5-flash'); if (f) { sessionStorage.rem
 </script>
 <script>window.KTA_SYSTEM_LINKS = { repo: 'matthewyoga2014-design/kmb-purchasing-logistik', path: 'manpower-bupr/index.html', supabase: 'https://supabase.com/dashboard/project/yoviojbfyvgpllxisjvy', script: 'https://script.google.com/d/1Wvtoe-H4gmyVkA-UDI2g0A19dLa1EjKvMjLmtTl7ktsGJ-zDGymcb-Fx/edit', drive: 'https://drive.google.com/drive/folders/11RTwJfP21J8Yna8_jQg_CeqCATwi5UcG' };</script>
 <script src="../kta-ops.js?v=20261123k"></script>
-<script src="../kta-approval.js?v=20261205a"></script>
-<script src="../print-pilih.js?v=20261123s"></script><script src="../mp-kontrak.js?v=20261213c"></script><script src="../mp-mutasi.js?v=20261213a"></script><script src="../mp-grafik.js?v=20261212d"></script>
+<script src="../kta-approval.js?v=20261213f"></script>
+<script src="../print-pilih.js?v=20261123s"></script><script src="../mp-kontrak.js?v=20261213c"></script><script src="../mp-mutasi.js?v=20261213b"></script><script src="../mp-grafik.js?v=20261212d"></script>
 <script>/* Pilihan Print: sheet ini / keseluruhan */
 (function () {
   if (!window.PrintPilih) return;

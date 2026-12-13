@@ -168,9 +168,19 @@
     if (b) { e.preventDefault(); e.stopPropagation(); const [sid, i] = b.dataset.mtx.split('|'); openMutasi(sid, i); return; }
     if (e.target.closest && e.target.closest('#mtX')) { mutasiExcel(); }
   }, true);
+  // tombol Mutasi juga di form Edit karyawan MP Aktif (Pemilik)
+  document.addEventListener('click', (e) => {
+    const ed = e.target.closest && e.target.closest('[data-emp^="aktif:"],[data-empx*="|aktif|"]');
+    if (!ed || !owner()) return;
+    const ref = ed.dataset.empx ? ed.dataset.empx.replace('|aktif|', '|') : (typeof WEB_ID !== 'undefined' ? WEB_ID : '') + '|' + ed.dataset.emp.split(':')[1];
+    setTimeout(() => {
+      const frm = document.getElementById('frm'); if (!frm || frm.querySelector('.mt-inform')) return;
+      frm.insertAdjacentHTML('afterbegin', `<div class="mt-inform"><span>Promosi, demosi, rotasi atau Pjs? Gunakan Mutasi agar posisi MPP & riwayat ikut tercatat.</span><button type="button" class="btn btn-g btn-sm" data-mtx="${h(ref)}">⇅ Mutasi jabatan</button></div>`);
+    }, 0);
+ }, true);
   document.addEventListener('change', (e) => { if (e.target && e.target.id === 'mtM') { ui.mtm = e.target.value; render(); } });
   document.head.insertAdjacentHTML('beforeend', `<style id="mt-css">
-.ab.mt-btn{background:#EEF2FF;border-color:#C7D2FE;color:#4338CA}.mt-tag{color:#4338CA;font-weight:600;margin-top:2px}
+.mt-inform{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:#EEF2FF;border:1px solid #C7D2FE;color:#3730A3;border-radius:12px;padding:9px 12px;margin:0 0 12px;font-size:12.5px}.ab.mt-btn{background:#EEF2FF;border-color:#C7D2FE;color:#4338CA}.mt-tag{color:#4338CA;font-weight:600;margin-top:2px}
 .mt-j{display:inline-block;border-radius:99px;padding:2px 9px;font-size:11.5px;font-weight:700;background:#F1F5F9;color:#475569}.mt-j.t-pro{background:#DCFCE7;color:#15803D}.mt-j.t-dem{background:#FEE2E2;color:#B91C1C}.mt-j.t-pjs{background:#E0E7FF;color:#4338CA}.mt-j.t-rot{background:#FEF3C7;color:#92400E}
 .kt-msel{font-size:13px;font-weight:600;display:inline-flex;gap:6px;align-items:center}.kt-msel select{font:inherit;font-weight:700;padding:6px 8px;border:1px solid var(--line,#ddd);border-radius:9px;background:var(--card,#fff)}
 </style>`);

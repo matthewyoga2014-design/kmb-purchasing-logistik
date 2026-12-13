@@ -838,8 +838,8 @@
     cf(`P${f}:P${l}`, 'P', 'close', 'good'); cf(`P${f}:P${l}`, 'P', 'continue', 'warn'); cf(`P${f}:P${l}`, 'P', 'open', 'crit');
     ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: `${HR}:${HR}` };
     // --- MP Aktif / MP Out
-    const MPH = ['No', 'Nama', 'Jabatan', 'Departemen', 'Level', 'Status Kontrak', 'Tanggal Masuk', 'Akhir Kontrak', 'POH', 'Jenis Kelamin', 'Keterangan', 'Site', 'Pendidikan Terakhir', 'Verifikasi Data', 'Catatan Kepegawaian'];
-    const mpVals = (p, i) => [i + 1, p.nama, p.jabatan, p.dept, p.level, p.kontrak, toDate(p.masuk), toDate(p.akhir), p.poh, p.jk, p.kategori, p.site, p.pendidikan, p.statusData, p.catatanHR];
+    const MPH = ['No', 'Nama', 'Jabatan', 'Departemen', 'Level', 'Status Kontrak', 'Tanggal Masuk', 'Akhir Kontrak', 'POH', 'Jenis Kelamin', 'Keterangan', 'Site', 'Pendidikan Terakhir'];
+    const mpVals = (p, i) => [i + 1, p.nama, p.jabatan, p.dept, p.level, p.kontrak, toDate(p.masuk), toDate(p.akhir), p.poh, p.jk, p.kategori, p.site, p.pendidikan];
     const mpSheet = (name, list, extra) => {
       const w = wb.addWorksheet(name);
       title(w, name, list.length ? list.length + ' orang tercatat.' : 'Belum ada data.');
