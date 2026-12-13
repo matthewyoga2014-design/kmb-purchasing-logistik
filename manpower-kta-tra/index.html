@@ -1877,11 +1877,11 @@ function resumeVacant(D) {
     const cs = ps.flatMap((p) => candidates(p)); const act = cs.filter((c) => c.st === 'pr' || c.st === 'hd');
     const hi = Math.max(0, ...ps.map(topStage));
     const byStage = {}; act.forEach((c) => { const k = cLbl(c); byStage[k] = (byStage[k] || 0) + 1; });
-    ps.forEach((p) => { if (!candidates(p).some((c) => c.st === 'pr' || c.st === 'hd')) { const k = STAGE_UP[stageIdx(p)]; byStage[k] = (byStage[k] || 0) + 1; } });
+    const noAct = ps.filter((p) => !candidates(p).some((c) => c.st === 'pr' || c.st === 'hd')).length;   // posisi tanpa pelamar aktif (dihitung per posisi, bukan per pelamar)
     return `<div class="rcard"><div class="hd"><span class="nb">${ps.length}</span>${esc(j)}</div>
       <div class="l1">${act.length} pelamar untuk ${ps.length} vacant</div>
       <div class="l3">${cs.length} kandidat tercatat • ${cs.filter((c) => c.st === 'no').length} tidak lolos</div>
-      <div class="l3">${Object.entries(byStage).map(([k, n]) => `${n}× ${k}`).join(' • ')}</div>
+      ${act.length ? `<div class="l3">Tahap pelamar: ${Object.entries(byStage).map(([k, n]) => `${n}× ${k}`).join(' • ')}</div>` : ''}${noAct ? `<div class="l3">${noAct} posisi belum ada pelamar aktif (Sourcing)</div>` : ''}
       <button type="button" class="more ${ui.jf === j ? 'on' : ''}" data-detail="${esc(j)}">${ui.jf === j ? 'Sedang difilter ✓' : 'Lihat detail →'}</button></div>`;
   }).join('') || '<div class="empty">Tidak ada posisi vacant.</div>'}</div>`;
 }
