@@ -439,7 +439,7 @@
       const lines = [...act, ...fail].map(rkLine);
       if (hold) { r.hold.push({ ptk: ptkOf(p), lines }); return; }
       // Keterangan manual hanya dipakai bila posisi belum punya data pelamar sama sekali; bila ada pelamar tapi tak ada yang aktif → Sourcing kandidat
-      const ketM = cs.length ? '' : String(p.ket || '').trim();
+      const ketM = vac && !(Array.isArray(p.cands) && p.cands.length) ? String(p.ket || '').trim() : '';   // posisi terisi (Replaced): keterangan lama = nama pemegang, tidak dipakai
       if (!act.length && !ketM) { r.src.push({ ptk: ptkOf(p), lines }); return; }
       // posisi vacant: cukup nomor PTK (tulisan "Vacant" sudah ada di kolom Nama)
       const head = ptkOf(p) ? [{ k: 'plain', t: ptkOf(p) }] : [];
@@ -451,7 +451,7 @@
       // Nama: kalau ada vacant cukup "N Vacant" (+ nama yang akan diganti); yang sudah terisi pindah ke Keterangan
       const names = vac ? [{ t: vac + ' Vacant', red: true }] : r.filled.map((n) => ({ t: n.replace(/ - Replaced.*$/, '') }));
       const blocks = [];
-      if (vac || r.repl.length) r.filled.forEach((n) => blocks.push([{ k: 'terisi', t: n }]));
+      if (vac || r.repl.length) r.filled.forEach((n) => blocks.push([{ k: / - Replaced( \(HOLD\))?$/.test(n) ? 'trepl' : 'terisi', t: n }]));
       r.pos.forEach((b) => blocks.push(b));
       if (r.src.length) { const pk = ptks(r.src); blocks.push([{ k: 'plain', t: `${r.src.length}x ${r.j} - Sourcing kandidat${pk ? ' · ' + pk : ''}` }].concat(r.src.flatMap((x) => x.lines))); }
       if (r.hold.length) { const pk = ptks(r.hold); blocks.push([{ k: 'hold', t: `${r.hold.length}x ${r.j} - HOLD - rekrutmen ditunda${pk ? ' · ' + pk : ''}` }].concat(r.hold.flatMap((x) => x.lines))); }
@@ -462,6 +462,7 @@
     if (x.k === 'ok') return `<span class="ok">${E(x.t)}</span>`;
     if (x.k === 'hold') return `<div class="hl">${E(x.t)}</div>`;
     if (x.k === 'terisi') return `<div><span class="ok">Terisi:</span> ${E(x.t)}</div>`;
+    if (x.k === 'trepl') return `<div class="op">Terisi: ${E(x.t)}</div>`;
     if (x.k === 'lbl') return `<div class="kl"><span class="op">${E(x.t)}</span>${x.ptk ? ' · ' + E(x.ptk) : ''}</div>`;
     return `<div class="${x.k === 'act' ? 'ca' : x.k === 'cx' ? 'cx' : ''}">${E(x.t)}</div>`;
   }
@@ -596,7 +597,7 @@
       SH = xf(0, 0, 1, 'horizontal="center" vertical="center"'), SC = xf(0, 0, 1, 'horizontal="center" vertical="center" wrapText="1"'), SL = xf(0, 0, 1, 'horizontal="left" vertical="center" wrapText="1"'),
       STL = xf(0, 2, 1, 'horizontal="left" vertical="center"'), STR = xf(0, 2, 1, 'horizontal="center" vertical="center"'), STE = xf(0, 2, 1),
       SNM = xf(3, 0, 1, 'horizontal="left" vertical="center" wrapText="1"'), SNMR = xf(4, 0, 1, 'horizontal="left" vertical="center" wrapText="1"'), SPS = xf(14, 0, 1, 'horizontal="left" vertical="center" wrapText="1"'), SLN = xf(10, 0, 0, 'horizontal="left" vertical="center"'), SLT = xf(0, 0, 0, 'horizontal="left" vertical="center" wrapText="1"'), SLG = xf(14, 0, 0, 'horizontal="left" vertical="center"'), SLU = xf(FONTS.length - 1, 0, 0, 'horizontal="left" vertical="center"');
-    const KF = { plain: 5, act: 6, cx: 7, ok: 8, terisi: 8, lbl: 9, hold: 16 }, KS = {};
+    const KF = { plain: 5, act: 6, cx: 7, ok: 8, terisi: 8, trepl: 9, lbl: 9, hold: 16 }, KS = {};
     Object.keys(KF).forEach((k) => { KS[k] = [xf(KF[k], 0, 4, 'horizontal="left" vertical="center" wrapText="1"'), xf(KF[k], 0, 3, 'horizontal="left" vertical="center" wrapText="1"')]; });
     const KEMPTY = xf(5, 0, 1, 'horizontal="left" vertical="center" wrapText="1"');
     void S0;
@@ -662,8 +663,8 @@
         if (!x) { row(r, [num(1, r, SC, i + 1), blank(2, r, SL), blank(3, r, SNM), blank(4, r, SC), blank(5, r, SC), num(6, r, SC, 0), blank(7, r, KEMPTY)], 17); r++; continue; }
         // satu kalimat keterangan = satu baris Excel; kolom No–Vacant digabung ke bawah
         const lines = [];
-        x.ket.forEach((b) => b.forEach((y, li) => lines.push({ k: y.k, t: y.k === 'terisi' ? 'Terisi: ' + y.t : y.k === 'lbl' ? y.t + (y.ptk ? ' · ' + y.ptk : '') : y.t, top: li === 0 })));
-        const hs = lines.map((l) => Math.max(15, wrapN(l.t, l.k === 'lbl' ? 50 : l.k === 'act' || l.k === 'ok' || l.k === 'terisi' ? 42 : 46) * LH + 3));
+        x.ket.forEach((b) => b.forEach((y, li) => lines.push({ k: y.k, t: y.k === 'terisi' || y.k === 'trepl' ? 'Terisi: ' + y.t : y.k === 'lbl' ? y.t + (y.ptk ? ' · ' + y.ptk : '') : y.t, top: li === 0 })));
+        const hs = lines.map((l) => Math.max(15, wrapN(l.t, l.k === 'lbl' ? 50 : l.k === 'act' || l.k === 'ok' || l.k === 'terisi' || l.k === 'trepl' ? 42 : 46) * LH + 3));
         const nameTxt = x.names.map((q) => q.t).join('\n'), red = x.names.length && x.names.every((q) => q.red);
         const need = Math.max(wrapN(nameTxt, 27), wrapN(x.j, 17)) * 14 + 6, tot = hs.reduce((a, h) => a + h, 0);
         if (tot < need) hs[hs.length - 1] += need - tot;
