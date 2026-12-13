@@ -170,6 +170,12 @@ Deno.serve(async (req) => {
           if (!f || !f.id) continue;
           seen.push({ storage_id: f.id, state: r.id, cand: c.name || "", jabatan: p.jabatan || "", name: f.name || String(f.id).split("/").pop(), last_seen: now });
         }
+        // File PTK per posisi (diunggah Pemilik di Edit posisi MPP) -> folder "Berkas Pelamar/Dokumen PTK - <No PTK> (<Jabatan>)"
+        for (const p of (r.data?.positions || [])) {
+          const f = p && p.ptkFile;
+          if (!f || !f.id) continue;
+          seen.push({ storage_id: f.id, state: r.id, cand: "Dokumen PTK", jabatan: String(p.ptk || ("No. " + (p.no ?? ""))).trim() + " (" + (p.jabatan || "") + ")", name: f.name || String(f.id).split("/").pop(), last_seen: now });
+        }
       }
       // berkas karyawan (MP Aktif / MP Out) dari data pribadi -> folder "Berkas Karyawan/<Nama>"
       const { data: prv } = await admin.from("kta_mp_private").select("site_id,pkey,data");

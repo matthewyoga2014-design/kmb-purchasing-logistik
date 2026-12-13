@@ -1376,6 +1376,7 @@ function mppForm(idx) {
       { title: 'PTK', fields: [
         { k: 'pic', label: 'PIC', list: ['PT. KAI'] },
         { k: 'ptk', label: 'No. PTK' },
+        { k: 'ptkf', label: 'File PTK (PDF / foto)', type: 'upload' },
         { k: 'aju', label: 'Tanggal Pengajuan PTK', type: 'date' },
         { k: 'due', label: 'Due Date', type: 'date' },
         { k: 'status', label: 'Status', type: 'select', options: [['', '—'], 'Open', 'Continue', 'Hold', 'Close'] },
@@ -1386,7 +1387,7 @@ function mppForm(idx) {
     danger: p ? { label: 'Hapus posisi' } : null,
     onSave: (v) => commit((S) => {
       const rec = {
-        section: v.section, group: v.group || v.section, nama: v.nama || 'Vacant', jabatan: v.jabatan, ket: v.ket, pic: v.pic, ptk: v.ptk, aju: v.aju,
+        section: v.section, group: v.group || v.section, nama: v.nama || 'Vacant', jabatan: v.jabatan, ket: v.ket, pic: v.pic, ptk: v.ptk, ptkFile: (FORM && FORM.files && FORM.files.ptkf) || null, aju: v.aju,
         stages: STAGE_FIELDS.map((_, i) => v['st' + i] || null), due: v.due, status: v.status, close: v.close,
       };
       if (rec.status === 'Close' && !rec.close) rec.close = TODAY;
@@ -1955,7 +1956,7 @@ function pageMPP(D) {
         <td>${esc(p.jabatan)}<div class="small">${esc(p.group || p.section || '')}</div></td>
         <td>${cs.length ? `<button type="button" class="pcount" data-cands="${i}">${cs.length} Pelamar</button><div class="plist">${pstList(cs).map((x) => `<div class="${x.st === 'no' ? 'off' : 'on'}"><b>${esc(x.name)}</b>${x.st === 'no' ? '' : `<span>${x.st === 'ok' ? 'DITERIMA' : x.status === 'Hold' ? 'HOLD · ' + cLbl(x) : cLbl(x) + ' ' + cPct(x) + '%'}</span>`}</div>`).join('')}</div>` : CAN_EDIT && hasPTK(p) ? `<button type="button" class="pcount padd" data-cands="${i}" title="Tambah pelamar untuk posisi ini">+ Tambah Pelamar</button>` : '<span class="dash">-</span>'}</td>
         <td class="ket">${esc((cs.length ? ketFromCands([...(p.cands || []).filter((c) => ST_OF(c.status) !== 'no'), ...(p.cands || []).filter((c) => ST_OF(c.status) === 'no')]) : p.ket) || '-')}</td>
-        <td class="ptkc">${esc(p.ptk || '-')}</td>
+        <td class="ptkc">${esc(p.ptk || '-')}${p.ptkFile && p.ptkFile.id ? `<div><a class="fchip2 ptkf" href="${fileUrl(p.ptkFile)}" title="${esc(p.ptkFile.name || 'File PTK')} · buka di Google Drive">📄 File PTK</a></div>` : ''}</td>
         <td>${hasPTK(p) ? `<span class="stt ${/close/i.test(p.status) ? 'close' : /continue/i.test(p.status) ? 'cont' : 'open'}">${esc(p.status)}</span>` : '<span class="dash">-</span>'}</td>
         <td>${(() => { const v = progView(p, si); return `<div class="pg ${v.cls}"><span class="tr"><i style="width:${v.pct}%"></i></span><b>${v.pct}%</b></div><div class="pgl ${v.cls}">${v.lbl}</div>`; })()}</td>
         <td class="nw">${p.due ? fmt(p.due) : '-'}</td>
@@ -2033,6 +2034,7 @@ function mppForm(idx) {
       { title: 'PTK', fields: [
         { k: 'pic', label: 'PIC', list: ['PT. KAI'] },
         { k: 'ptk', label: 'No. PTK' },
+        { k: 'ptkf', label: 'File PTK (PDF / foto)', type: 'upload' },
         { k: 'aju', label: 'Tanggal Pengajuan PTK', type: 'date' },
         { k: 'due', label: 'Due Date', type: 'date' },
         { k: 'status', label: 'Status', type: 'select', options: [['', '—'], 'Open', 'Continue', 'Hold', 'Close'] },
@@ -2041,7 +2043,7 @@ function mppForm(idx) {
       { title: 'Progress rekrutmen (tanggal)', fields: STAGE_FIELDS.map((l, i) => ({ k: 'st' + i, label: l, type: 'date', freeText: true })) },
     ],
     onSave: (v) => commit((S) => {
-      const rec = { section: v.section, group: v.group || v.section, nama: v.nama || 'Vacant', jabatan: v.jabatan, pic: v.pic, ptk: v.ptk, aju: v.aju, stages: STAGE_FIELDS.map((_, i) => v['st' + i] || null), due: v.due, status: v.status, close: v.close };
+      const rec = { section: v.section, group: v.group || v.section, nama: v.nama || 'Vacant', jabatan: v.jabatan, pic: v.pic, ptk: v.ptk, ptkFile: (FORM && FORM.files && FORM.files.ptkf) || null, aju: v.aju, stages: STAGE_FIELDS.map((_, i) => v['st' + i] || null), due: v.due, status: v.status, close: v.close };
       if (rec.status === 'Close' && !rec.close) rec.close = TODAY;
       if (p) { S.positions[idx] = { ...S.positions[idx], ...rec }; }
       else {
@@ -4781,7 +4783,7 @@ try { const f = sessionStorage.getItem('mp5-flash'); if (f) { sessionStorage.rem
   }, true);
   try { after(); } catch (e) {}
 })();
-</script><!--/permx--><script src="../spreadsheet-inline.js?v=20261125c"></script><script src="../unit-population-detail.js?v=20261213a"></script><script src="../mp-private.js?v=20261207c"></script><script src="../mp-cols.js?v=20261207c"></script><script src="../activity-log.js?v=20261123k" data-kind="manpower"></script><script src="../otp-login.js?v=20261123k"></script><script src="../form-data-karyawan.js?v=20261123k"></script><script src="../candidate-resume.js?v=20261123k"></script><script src="../manpower-dash.js?v=20261213b"></script><script id="portal-name-sync">
+</script><!--/permx--><script src="../spreadsheet-inline.js?v=20261125c"></script><script src="../unit-population-detail.js?v=20261213a"></script><script src="../mp-private.js?v=20261207c"></script><script src="../mp-cols.js?v=20261207c"></script><script src="../activity-log.js?v=20261123k" data-kind="manpower"></script><script src="../otp-login.js?v=20261123k"></script><script src="../form-data-karyawan.js?v=20261123k"></script><script src="../candidate-resume.js?v=20261123k"></script><script src="../manpower-dash.js?v=20261213d"></script><script id="portal-name-sync">
 // Nama portal mengikuti "Edit nama portal" di Monitoring MPP Achievement (tabel portal_display_settings).
 (function () {
   var KEY = 'portal-name:' + 'kmb';

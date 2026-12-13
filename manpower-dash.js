@@ -88,7 +88,7 @@
 .ucfg{position:relative}.ucfg summary{list-style:none;cursor:pointer}.ucfg summary::-webkit-details-marker{display:none}
 .ucfg .ucfg-p{position:absolute;right:0;top:calc(100% + 6px);z-index:20;background:#fff;border:1px solid var(--line,#ECECED);border-radius:12px;box-shadow:0 12px 32px rgba(41,41,44,.14);padding:12px 14px;min-width:230px;display:grid;gap:8px}
 .ucfg label{display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer}.ucfg .ucfg-p p{margin:0;font-size:11.5px;color:var(--muted,#959598)}
-.rkm{position:relative;display:inline-block}.rkm summary{list-style:none;cursor:pointer}.rkm summary::-webkit-details-marker{display:none}.rkm-p{position:absolute;right:0;top:calc(100% + 6px);z-index:30;background:#fff;border:1px solid var(--line,#ECECED);border-radius:12px;box-shadow:0 12px 32px rgba(41,41,44,.14);padding:6px;min-width:200px;display:grid;gap:2px}.rkm-p button{all:unset;cursor:pointer;display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:9px;font-size:13.5px;font-weight:600;color:var(--ink,#29292C)}.rkm-p .rk-opt{display:flex;align-items:center;gap:8px;padding:6px 12px;font-size:12.5px;color:var(--ink-2,#56565A);cursor:pointer;white-space:nowrap}.rkm-p .rk-opt:has(+button){padding-bottom:10px;margin-bottom:4px;border-bottom:1px solid var(--line,#ECECED)}.rkm-p .rk-opt input{accent-color:var(--primary,#DC3737);width:15px;height:15px}.rkm-p button:hover,.rkm-p button:focus-visible{background:var(--primary-soft,#FCEBEB);color:var(--primary-ink,#C52424)}
+.rkm{position:relative;display:inline-block}.rkm summary{list-style:none;cursor:pointer}.rkm summary::-webkit-details-marker{display:none}.rkm-p{position:absolute;right:0;top:calc(100% + 6px);z-index:30;background:#fff;border:1px solid var(--line,#ECECED);border-radius:12px;box-shadow:0 12px 32px rgba(41,41,44,.14);padding:6px;min-width:200px;display:grid;gap:2px}.rkm-p button{all:unset;cursor:pointer;display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:9px;font-size:13.5px;font-weight:600;color:var(--ink,#29292C)}.ptkc a.fchip2.ptkf{display:inline-block;margin-top:4px;font-size:11px;padding:2px 8px;white-space:nowrap}.rkm-p .rk-opt{display:flex;align-items:center;gap:8px;padding:6px 12px;font-size:12.5px;color:var(--ink-2,#56565A);cursor:pointer;white-space:nowrap}.rkm-p .rk-opt:has(+button){padding-bottom:10px;margin-bottom:4px;border-bottom:1px solid var(--line,#ECECED)}.rkm-p .rk-opt input{accent-color:var(--primary,#DC3737);width:15px;height:15px}.rkm-p button:hover,.rkm-p button:focus-visible{background:var(--primary-soft,#FCEBEB);color:var(--primary-ink,#C52424)}
 @media print{#rkBtn,.dsub-bar,.ucfg,.up-card [data-go]{display:none!important}.up-tw{overflow:visible}}`;
   document.head.appendChild(css);
 
@@ -282,6 +282,19 @@
   }
   // Keterangan per jabatan (urut): Terisi (satu nama per baris) → posisi dengan pelamar aktif (pelamar aktif tebal, gagal dicoret)
   //   → "Nx Jabatan - Sourcing kandidat" (vacant tanpa pelamar aktif; pelamar gagal tetap ditampilkan) → "Nx Jabatan - HOLD - rekrutmen ditunda"
+  // File PTK di form Edit posisi: isi berkas yang sudah ada saat form dibuka
+  if (typeof mppForm === 'function' && !window.__ptkfWrap) {
+    window.__ptkfWrap = true;
+    const _pf = mppForm;
+    mppForm = function (idx) {
+      const r = _pf.apply(this, arguments);
+      try {
+        const p = idx == null ? null : DATA.positions[idx];
+        if (FORM && p && p.ptkFile && p.ptkFile.id) { FORM.files = { ...(FORM.files || {}), ptkf: p.ptkFile }; const b = document.getElementById('up_ptkf'); if (b) b.innerHTML = upInner('ptkf'); }
+      } catch (e) {}
+      return r;
+    };
+  }
   // opsi Rekap: tampilkan pelamar tidak aktif (dicoret) atau hanya yang aktif — diingat per browser
   const RKO = { ptk: () => { try { return localStorage.getItem('rk-ptk') !== '0'; } catch (e) { return true; } }, setPtk: (v) => { try { localStorage.setItem('rk-ptk', v ? '1' : '0'); } catch (e) {} }, inact: () => { try { return localStorage.getItem('rk-inact') !== '0'; } catch (e) { return true; } }, set: (v) => { try { localStorage.setItem('rk-inact', v ? '1' : '0'); } catch (e) {} } };
   // Ringkasan pelamar AKTIF per tahap (pelamar di posisi open; Diterima tidak dihitung)
