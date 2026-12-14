@@ -427,7 +427,7 @@
     };
     P.forEach((p) => {
       const j = String(p.jabatan || '').trim() || '-';
-      const r = m.get(j) || { j, plan: 0, act: 0, filled: [], repl: [], pos: [], src: [], hold: [] }; m.set(j, r);
+      const r = m.get(j) || { j, plan: 0, act: 0, filled: [], repl: [], pos: [], src: [], hold: [], nOpen: 0, nAct: 0 }; m.set(j, r);
       r.plan++;
       const nm = String(p.nama || '').trim() || '-', vac = /^vacant$/i.test(nm);
       const hold = /^hold$/i.test(String(p.status || '').trim());
@@ -441,6 +441,7 @@
       const act = cs.filter(rkActive), fail = RKO.inact() ? cs.filter((c) => !rkActive(c)) : [];
       const lines = [...act, ...fail].map(rkLine);
       if (hold) { r.hold.push({ ptk: ptkOf(p), lines }); return; }
+      r.nOpen++; r.nAct += act.filter((c) => c.status !== 'Hold').length;
       // Keterangan manual hanya dipakai bila posisi belum punya data pelamar sama sekali; bila ada pelamar tapi tak ada yang aktif → Sourcing kandidat
       const ketM = vac && !(Array.isArray(p.cands) && p.cands.length) ? String(p.ket || '').trim() : '';   // posisi terisi (Replaced): keterangan lama = nama pemegang, tidak dipakai
       if (!act.length && !ketM) { r.src.push({ ptk: ptkOf(p), lines }); return; }
@@ -456,7 +457,12 @@
       const blocks = [];
       if (vac || r.repl.length) r.filled.forEach((n) => blocks.push([{ k: / - Replaced( \(HOLD\))?$/.test(n) ? 'trepl' : 'terisi', t: n }]));
       r.pos.forEach((b) => blocks.push(b));
-      if (r.src.length) { const pk = ptks(r.src); blocks.push([{ k: 'plain', t: `${r.src.length}x ${r.j} - Sourcing kandidat${pk ? ' · ' + pk : ''}` }].concat(r.src.flatMap((x) => x.lines))); }
+      // Sourcing kandidat dihitung per jabatan: posisi open dikurangi pelamar aktif (pelamar melamar jabatannya, bukan nomor posisi tertentu)
+      if (r.src.length) {
+        const need = Math.min(r.src.length, Math.max(0, r.nOpen - r.nAct)), pk = ptks(r.src), ln = r.src.flatMap((x) => x.lines);
+        if (need) blocks.push([{ k: 'plain', t: `${need}x ${r.j} - Sourcing kandidat${pk ? ' · ' + pk : ''}` }].concat(ln));
+        else if (ln.length) blocks.push(ln);
+      }
       if (r.hold.length) { const pk = ptks(r.hold); blocks.push([{ k: 'hold', t: `${r.hold.length}x ${r.j} - HOLD - rekrutmen ditunda${pk ? ' · ' + pk : ''}` }].concat(r.hold.flatMap((x) => x.lines))); }
       return { j: r.j, plan: r.plan, act: r.act, vac, names, ket: blocks.length ? blocks : [[{ k: 'ok', t: 'Terpenuhi' }]] };
     });
