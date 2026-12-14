@@ -11,7 +11,9 @@ if (!/[?&]lama=1/.test(location.search)) { try { localStorage.setItem('kta-area'
 #upPick .upk-z p{margin:0;font-size:14px;color:#29292C}
 #upPick .upk-b{border:0;background:#1A56DB;color:#fff;border-radius:999px;padding:12px 34px;font:700 15px/1 inherit;font-family:inherit;cursor:pointer;box-shadow:0 6px 16px rgba(26,86,219,.3)}
 #upPick .upk-b:focus-visible,#upPick .upk-x:focus-visible{outline:3px solid #DC3737;outline-offset:2px}
-@media (max-width:560px){#upPick{place-items:end center;padding:0}#upPick .upk{border-radius:20px 20px 0 0}}</style><style id="css">
+@media (max-width:560px){#upPick{place-items:end center;padding:0}#upPick .upk{border-radius:20px 20px 0 0}}
+.rk-nm{margin:6px 0 0 4px;font-size:12px;line-height:1.55;color:var(--ink-2,#56565A)}.rk-nm .rk-vac{color:#C00000;font-weight:700}
+</style><style id="css">
 /* Layout: white sidebar + lavender content; gradient KPI row, then 12-col card grid (charts, resumes, recruitment tables). Mirrors the KTA-TRA / KMB monitoring pages. */
 :root {
   --bg: #F5F5F6; --card: #FFFFFF; --card-2: #F9F9FA; --side: #FFFFFF;
@@ -2133,9 +2135,9 @@ function rekapJabatan(P) {
   const m = new Map();
   P.forEach((p) => {
     const k = key(p.jabatan);
-    if (!m.has(k)) m.set(k, { labels: {}, plan: 0, act: 0, vac: 0, open: 0, pel: 0, secs: new Set() });
+    if (!m.has(k)) m.set(k, { labels: {}, plan: 0, act: 0, vac: 0, open: 0, pel: 0, secs: new Set(), names: [] });
     const r = m.get(k); const lb = (p.jabatan || '–').trim(); r.labels[lb] = (r.labels[lb] || 0) + 1;
-    r.plan++; if (isVacant(p)) r.vac++; else r.act++;
+    r.plan++; if (isVacant(p)) r.vac++; else { r.act++; r.names.push(p.nama); }
     if (isOpen(p)) r.open++;
     if (isOpen(p)) r.pel += candidates(p).filter((c) => c.st === 'pr' || c.st === 'hd').length;
     if (p.section) r.secs.add(p.section);
@@ -2150,7 +2152,7 @@ function rekapBlock(D) {
   const sel = (a, b) => a - b === 0 ? '<span class="dd good">0</span>' : `<span class="dd crit">${a - b}</span>`;
   return `<div class="card" style="margin-bottom:18px"><div class="ch"><div><div class="eyebrow">Rekapitulasi</div><h2>Rekapitulasi MPP vs MPA per Jabatan</h2><p>MPP = Manpower Planning, MPA = Manpower Actual (posisi MPP yang sudah terisi nama). Otomatis dari MPP MBJ.</p></div><span class="pill">MPP ${tot.plan} • MPA ${tot.act}</span></div>
   <div class="tw"><table class="t rk"><thead><tr><th>No</th><th>Jabatan</th><th class="n">MPP</th><th class="n">MPA</th><th class="n">Selisih</th><th>% Pemenuhan</th></tr></thead><tbody>
-  ${rows.map((r, i) => `<tr><td class="n">${i + 1}</td><td>${jabChip(r.jabatan)}</td><td class="n b">${r.plan}</td><td class="n">${r.act}</td><td class="n">${sel(r.act, r.plan)}</td><td>${bar(r.act, r.plan)}</td></tr>`).join('')}
+  ${rows.map((r, i) => `<tr><td class="n">${i + 1}</td><td>${jabChip(r.jabatan)}${r.names.length || r.vac ? `<div class="rk-nm">${r.names.map((n) => `<div>${esc(n)}</div>`).join('')}${r.vac ? `<div class="rk-vac">${r.vac} Vacant</div>` : ''}</div>` : ''}</td><td class="n b">${r.plan}</td><td class="n">${r.act}</td><td class="n">${sel(r.act, r.plan)}</td><td>${bar(r.act, r.plan)}</td></tr>`).join('')}
   </tbody><tfoot><tr><td></td><td class="b">Total</td><td class="n b">${tot.plan}</td><td class="n b">${tot.act}</td><td class="n b">${sel(tot.act, tot.plan)}</td><td>${bar(tot.act, tot.plan)}</td></tr></tfoot></table></div></div>`;
 }
 
