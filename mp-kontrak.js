@@ -178,7 +178,7 @@
     };
     const years = [y0 - 1, y0, y0 + 1, y0 + 2];
     let sel, selTitle, selNote = '';
-    if (ui.ksel === 'lewat') { sel = lewat; selTitle = 'Sudah lewat, belum diproses'; selNote = 'Akhir kontrak sudah lewat tetapi belum diperpanjang / diputuskan. Perpanjang, atau tandai tidak diperpanjang lalu MP OUT.'; }
+    if (ui.ksel === 'lewat') { sel = lewat; selTitle = 'Sudah lewat, belum diproses'; selNote = 'Akhir kontrak sudah lewat tetapi belum diperpanjang / diputuskan. Perpanjang, atau tandai tidak diperpanjang (otomatis pindah ke MP Out).'; }
     else if (ui.ksel === 'd30') { sel = d30; selTitle = 'Habis dalam 30 hari ke depan'; }
     else if (ui.ksel === 'tanpa') { sel = noEnd; selTitle = 'Tanpa tanggal akhir kontrak'; selNote = 'Harian Lepas / karyawan tetap / tanggal akhir belum diisi. Tidak masuk kalender; isi Akhir Kontrak di MP Aktif bila perlu.'; }
     else { sel = byM[ui.ksel] || []; selTitle = 'Habis kontrak ' + mLabel(ui.ksel); }
@@ -316,8 +316,13 @@
           const nm = normName(r.p.nama);
           await commit((S) => { const x = (S.aktif || [])[r.i] && normName(S.aktif[r.i].nama) === nm ? S.aktif[r.i] : (S.aktif || []).find((a) => normName(a.nama) === nm); if (x) x.akhir = v.akhirBaru; }, `Kontrak ${r.p.nama} diperpanjang sampai ${fmt(v.akhirBaru)}.`);
         } else {
-          toast(`${r.p.nama} ditandai tidak diperpanjang. Lanjutkan dengan tombol MP OUT di menu MP Aktif.`);
-          setTimeout(render, 0);
+          if (typeof window.mpJadwalOut === 'function' && r.site.id === (typeof WEB_ID !== 'undefined' ? WEB_ID : r.site.id)) {
+            const tg = r.akhir && r.akhir > TODAY ? r.akhir : TODAY;
+            await window.mpJadwalOut(r.p.nama, tg, 'Habis Kontrak', tg > TODAY ? `${r.p.nama} tidak diperpanjang. Otomatis pindah ke MP Out pada ${fmt(tg)} (akhir kontrak).` : `${r.p.nama} tidak diperpanjang dan kontraknya sudah habis, dipindah ke MP Out.`);
+          } else {
+            toast(`${r.p.nama} ditandai tidak diperpanjang. Lanjutkan dengan tombol MP OUT di menu MP Aktif.`);
+            setTimeout(render, 0);
+          }
         }
         return true;
       },

@@ -1451,10 +1451,10 @@ function mpOutForm(idx) {
   openForm({
     eyebrow: 'MP Aktif → MP Out', title: `Pindahkan ${p.nama} ke MP Out`, submit: 'Pindahkan ke MP Out',
     intro: 'Data dipindah ke MP Out dan dihapus dari MP Aktif. Posisinya di MPP bisa langsung dijadikan Vacant.',
-    values: { keluar: TODAY, pos: match.length ? String(match[0][1]) : '' },
-    fields: [{ k: 'keluar', label: 'Tanggal Keluar', type: 'date', req: true }, { k: 'pos', label: 'Jadikan Vacant di MPP', type: 'select', options: opts, full: true }],
+    values: { keluar: TODAY, alasan: '', pos: match.length ? String(match[0][1]) : '' },
+    fields: [{ k: 'keluar', label: 'Tanggal Keluar', type: 'date', req: true }, { k: 'alasan', label: 'Alasan Keluar', list: typeof MPOUT_ALASAN !== 'undefined' ? MPOUT_ALASAN : [], ph: 'Resign, Habis Kontrak, PHK…' }, { k: 'pos', label: 'Jadikan Vacant di MPP', type: 'select', options: opts, full: true }],
     onSave: (v) => commit((S) => {
-      const [rec] = S.aktif.splice(idx, 1); rec.keluar = v.keluar; S.keluar.push(rec);
+      const [rec] = S.aktif.splice(idx, 1); rec.keluar = v.keluar; rec.alasan = v.alasan || null; delete rec.rencanaOut; S.keluar.push(rec);
       if (v.pos !== null && v.pos !== '') { const pos = S.positions[+v.pos]; if (pos) Object.assign(pos, { nama: 'Vacant', ket: null, pic: null, ptk: null, aju: null, stages: [null, null, null, null, null, null, null], due: null, status: null, close: null, hist: [] }); }
     }, `${p.nama} dipindahkan ke MP Out.`),
   });
@@ -4834,7 +4834,7 @@ try { const f = sessionStorage.getItem('mp5-flash'); if (f) { sessionStorage.rem
 <script>window.KTA_SYSTEM_LINKS = { repo: 'matthewyoga2014-design/kmb-purchasing-logistik', path: 'manpower-mbj/index.html', supabase: 'https://supabase.com/dashboard/project/yoviojbfyvgpllxisjvy', script: 'https://script.google.com/d/1Wvtoe-H4gmyVkA-UDI2g0A19dLa1EjKvMjLmtTl7ktsGJ-zDGymcb-Fx/edit', drive: 'https://drive.google.com/drive/folders/11RTwJfP21J8Yna8_jQg_CeqCATwi5UcG' };</script>
 <script src="../kta-ops.js?v=20261123k"></script>
 <script src="../kta-approval.js?v=20261213f"></script>
-<script src="../print-pilih.js?v=20261123s"></script><script src="../mp-kontrak.js?v=20261213s"></script><script src="../mp-mutasi.js?v=20261213b"></script><script src="../mp-replace.js?v=20261213a"></script><script src="../mp-grafik.js?v=20261213h"></script>
+<script src="../print-pilih.js?v=20261123s"></script><script src="../mp-kontrak.js?v=20261215a"></script><script src="../mp-mutasi.js?v=20261213b"></script><script src="../mp-replace.js?v=20261213a"></script><script src="../mp-jadwal-out.js?v=20261215a"></script><script src="../mp-grafik.js?v=20261213h"></script>
 <script>/* Pilihan Print: sheet ini / keseluruhan */
 (function () {
   if (!window.PrintPilih) return;
