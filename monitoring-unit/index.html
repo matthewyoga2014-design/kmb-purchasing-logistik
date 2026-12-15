@@ -2247,8 +2247,10 @@ async function fetchSheetWithRefresh(){
   }
   return fetchSheet();
 }
+/* Muat data rutin lewat GET (cepat, dari cache server). Paksa baca ulang seluruh sheet (POST, pakai antrean server)
+   hanya saat Anda klik "Muat ulang data dari Sheet" di Pengaturan — edit langsung di sheet sudah otomatis terdeteksi. */
 async function fetchState(){
-  if(SRC==="sheet") return fetchSheetWithRefresh();
+  if(SRC==="sheet") return fetchSheet();
   return ensureCols(await fetchSb()); }
 let PENDING=[];
 let WRITE_REV=0; // perubahan selama request refresh: cegah respon lama menimpa hasil edit
@@ -2262,7 +2264,7 @@ function applyOpsLocal(st,ops){ ops.forEach(o=>{ if(!st[o.col]) st[o.col]=[];
    - Gagal karena server sibuk / koneksi putus / batas waktu → dicoba ulang otomatis (maks. 4x).
    - Sebelum mencoba ulang, data server dicek: "tambah" yang ternyata sudah masuk tidak dikirim dua kali. */
 const MU_Q=[]; let MU_QRUN=false;
-const MU_CODE_VER="2026.12.06b", MU_SRV={ver:"",at:0,ok:0,fail:0,lastErr:""};
+const MU_CODE_VER="2026.12.15", MU_SRV={ver:"",at:0,ok:0,fail:0,lastErr:""};
 const muSleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function muPostOps(ops){
   const {data}=await sb.auth.getSession(); const token=data&&data.session&&data.session.access_token;
@@ -2411,8 +2413,8 @@ let dlgSubmit=null, dlgLive=null, dlgLastConfig=null;
 const optV = o => typeof o==="object" ? o.v : o;
 const optL = o => typeof o==="object" ? o.l : o;
 function optionsHtml(opts,v){ return opts.map(o=>`<option value="${esc(optV(o))}" ${String(optV(o))===String(v)?"selected":""}>${esc(optL(o))}</option>`).join(""); }
-function openForm({title,desc="",fields,values={},ok="Simpan",onSubmit,live,danger,closeOnPending=false}){
-  dlgLastConfig={title,desc,fields,values,ok,onSubmit,live,danger,closeOnPending};
+function openForm({title,desc="",fields,values={},ok="Simpan",onSubmit,live,danger,closeOnPending=false,keepOpen=false}){
+  dlgLastConfig={title,desc,fields,values,ok,onSubmit,live,danger,closeOnPending,keepOpen};
   $("#dlgTitle").textContent=title; $("#dlgDesc").textContent=desc; $("#dlgOk").textContent=ok;
   $("#dlgOk").style.background = danger ? "var(--bad)" : "";
   const body=$("#dlgBody"); body.innerHTML="";
@@ -2490,7 +2492,17 @@ $("#dlgForm").addEventListener("submit",async e=>{
   let result;
   try{result=submit();}
   catch(err){console.error("Save form",err);toast("Gagal memproses isian, silakan periksa kembali.");return;}
-  if(result&&typeof result.then==="function" && config&&config.closeOnPending){
+  /* Simpan terasa instan: bila penyimpanan ke server masih berjalan setelah 0,7 detik, jendela ditutup
+     dan penyimpanan lanjut di belakang (tampilan sudah berubah duluan). Gagal → muncul pemberitahuan "Simpan lagi".
+     Kecuali jendela upload / masuk (keepOpen) yang memang perlu menunggu. */
+  let lateClose=false;
+  if(result&&typeof result.then==="function" && config && !config.closeOnPending && !config.keepOpen && SRC==="sheet"){
+    DIALOG_BUSY=true; btn.disabled=true; const prevTxt=btn.textContent; btn.textContent="Menyimpan…";
+    const settled=await Promise.race([Promise.resolve(result).then(()=>true,()=>true),new Promise(r=>setTimeout(()=>r(false),700))]);
+    DIALOG_BUSY=false; btn.disabled=false; btn.textContent=prevTxt;
+    if(!settled) lateClose=true;
+  }
+  if(result&&typeof result.then==="function" && config&&(config.closeOnPending||lateClose)){
     // Populasi unit: tutup dialog langsung setelah validasi. Penyimpanan
     // masih berjalan; status sukses hanya boleh muncul setelah terverifikasi.
     muSaveActive++;muSaveConfirmed=false;muUpdateSaveNotice();
@@ -4677,7 +4689,7 @@ function renderWho(){
 }
 function showLogin(){
   const redirect=location.href.split("#")[0];
-  openForm({title:"Masuk",desc:"Ketik email Anda, lalu masukkan kode 6 angka yang kami kirim ke email itu. Pakai akun yang sama dengan Portal Monitoring Manpower.",ok:"Kirim kode",
+  openForm({keepOpen:true,title:"Masuk",desc:"Ketik email Anda, lalu masukkan kode 6 angka yang kami kirim ke email itu. Pakai akun yang sama dengan Portal Monitoring Manpower.",ok:"Kirim kode",
     fields:[{key:"email",label:"Email",type:"email",req:true,full:true,ph:"nama@perusahaan.com"},{key:"pw",label:"Kata sandi",type:"password",full:true}],
     onSubmit:d=>{ const okb=$("#dlgOk"), em=String(d.email||"").trim().toLowerCase(); okb.disabled=true;
       if(d.pw){ sb.auth.signInWithPassword({email:em,password:d.pw}).then(({error})=>{ okb.disabled=false;
@@ -4782,7 +4794,7 @@ async function muSetRoles(){
   el.querySelectorAll("[data-srm]").forEach(b=>b.onclick=()=>confirmBox(`Hapus akses ${b.dataset.srm}?`,"Orang ini tidak bisa membuka atau mengubah data lagi.","Hapus",async()=>{ const {error}=await sb.from("app_access_roles").delete().eq("app_id",APP).eq("email",b.dataset.srm); toast(error?"Gagal menghapus.":"Akses dihapus."); muSetRoles(); })); }
 document.addEventListener("click",async e=>{
   const b=e.target.closest("[data-set]"); if(!b) return; const a=b.dataset.set;
-  if(a==="reload"){ b.disabled=true; try{ LAST_SHEET_INVALIDATION=0; const st=await fetchState(); applyState(st); toast("Data dimuat ulang dari Google Sheet."); }catch(x){ toast("Gagal memuat dari Google Sheet."); } renderSet(); }
+  if(a==="reload"){ b.disabled=true; try{ LAST_SHEET_INVALIDATION=0; const st=await fetchSheetWithRefresh(); applyState(st); toast("Data dimuat ulang dari Google Sheet."); }catch(x){ toast("Gagal memuat dari Google Sheet."); } renderSet(); }
   else if(a==="code"){ try{ const r=await fetch(MU_CODE_RAW,{cache:"no-store"}); if(!r.ok) throw 0; const t=await r.text(); const u=URL.createObjectURL(new Blob([t],{type:"text/plain"})); const l=document.createElement("a"); l.href=u; l.download="Code.gs"; document.body.appendChild(l); l.click(); l.remove(); setTimeout(()=>URL.revokeObjectURL(u),2000); }catch(x){ window.open(MU_CODE_RAW,"_blank","noopener"); } }
   else if(a==="xlsx"){ const d=$("#btnDownload"); if(d) d.click(); }
   else if(a==="backup"){ const t=JSON.stringify(STATE||{},null,1), u=URL.createObjectURL(new Blob([t],{type:"application/json"})), l=document.createElement("a"); l.href=u; l.download=`Backup-Monitoring-Unit_${todayStr()}.json`; document.body.appendChild(l); l.click(); l.remove(); setTimeout(()=>URL.revokeObjectURL(u),2000); toast("Backup diunduh."); }
@@ -5682,7 +5694,7 @@ function openUpload(pre){
   const kid=pre.kirimId||items[0].id;
   const unitOpts=id=>[{v:"",l:"— Tidak spesifik / semua unit —"},...S.units.filter(u=>u.kirimId===id).map(u=>({v:u.kode,l:u.kode+(u.kodeSementara?" (kode sementara)":"")}))];
   let lastK=kid;
-  openForm({title:"Upload bukti",desc:"Foto otomatis diperkecil sebelum diunggah. PDF maksimal 8 MB per file.",ok:"Upload",
+  openForm({keepOpen:true,title:"Upload bukti",desc:"Foto otomatis diperkecil sebelum diunggah. PDF maksimal 8 MB per file.",ok:"Upload",
     values:{tahap:pre.tahap||tahapDefault(kid),kirimId:kid,unitKode:pre.unitKode||"",tanggal:todayStr(),lokasi:pre.lokasi||""},
     fields:[
       {key:"tahap",label:"Tahap",type:"select",options:TAHAP.map(t=>t.k)},
@@ -5754,7 +5766,7 @@ async function startData(){
   let cached=null; try{ cached=JSON.parse(localStorage.getItem("mu_state_v1")||"null"); }catch(e){}
   if(!GUEST_SHARE && cached&&cached.state){ SRC=cached.src||"supabase"; SHEET_API=cached.api||""; SHEET_URL=cached.url||SHEET_URL; mode="ok"; applyState(cached.state); }
   setSync("busy");
-  try{ await fetchSb(); const st=SRC==="sheet"?await fetchSheetWithRefresh():SBDATA; mode="ok"; if(JSON.stringify(ensureCols(st))!==lastJson) applyState(st); else render(); setSync("ok"); }
+  try{ await fetchSb(); const st=SRC==="sheet"?await fetchSheet():SBDATA; mode="ok"; if(JSON.stringify(ensureCols(st))!==lastJson) applyState(st); else render(); setSync("ok"); }
   catch(e){ setSync("err"); if(!cached){ mode="error"; S.ready=true; render(); } }
   const refresh=async()=>{ if(document.hidden||PENDING.length) return;
     // jangan menggambar ulang halaman saat jendela isian sedang dibuka — ditunda sampai jendela ditutup
@@ -5768,7 +5780,7 @@ async function startData(){
       // gagal memuat ulang (bukan gagal menyimpan): coba lagi sebentar lagi, tandai kuning bila berulang
       MU_REF_FAIL++; MU_SRV.loadErr=(e&&e.message)||"Gagal memuat data"; if(MU_REF_FAIL>=2) setSync("warn");
       if(MU_REF_FAIL<=3) setTimeout(refresh,4000*MU_REF_FAIL); } };
-  setInterval(refresh,20000);
+  setInterval(refresh,30000);
   document.addEventListener("visibilitychange",refresh); window.addEventListener("focus",refresh);
 }
 boot();

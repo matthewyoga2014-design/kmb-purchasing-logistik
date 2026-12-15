@@ -28,7 +28,7 @@
 const SB_URL = 'https://yoviojbfyvgpllxisjvy.supabase.co';
 const SB_KEY = 'sb_publishable_I26enb2Kz8iF4WFdH8vixA_8kek-kM9';
 const APP = 'unit-monitoring';
-const CODE_VER = '2026.12.06b';   // ditampilkan di web: Pengaturan → Kode Apps Script
+const CODE_VER = '2026.12.15';   // ditampilkan di web: Pengaturan → Kode Apps Script
 const OWNER_EMAIL = 'matthewyoga2014@gmail.com';
 // Spreadsheet sumber yang sudah tercatat di Monitoring Unit KMB.
 // Mendukung proyek Apps Script mandiri (Project tak berjudul) maupun yang terikat ke Sheets.
@@ -66,11 +66,10 @@ function doGet(e) {
   const who = verify_(e && e.parameter && e.parameter.token, e && e.parameter && e.parameter.share);
   if (!who) return json_({ ok: false, error: 'not_signed_in' });
   if (!who.role) return json_({ ok: false, error: 'forbidden', email: who.email });
-  const cache = CacheService.getScriptCache();
-  const hit = cache.get('state2');
+  const hit = stateCacheGet_();
   if (hit) return ContentService.createTextOutput('{"ok":true,"ver":"' + CODE_VER + '","state":' + hit + '}').setMimeType(ContentService.MimeType.JSON);
-  const txt = JSON.stringify(buildState_());
-  try { if (txt.length < 95000) cache.put('state2', txt, 21600); } catch (err) {}
+  const st = buildState_(), txt = JSON.stringify(st);
+  stateCachePut_(txt, st.rev);
   return ContentService.createTextOutput('{"ok":true,"ver":"' + CODE_VER + '","state":' + txt + '}').setMimeType(ContentService.MimeType.JSON);
 }
 
@@ -86,8 +85,8 @@ function doPost(e) {
     const st = buildState_();   // dibaca sekali per permintaan, lalu diperbarui di memori
     (body.ops || []).forEach(function (op) { applyOp_(op, who.email, st); });
     if (body.ops && body.ops.length) bumpRev_();
-    const txt = JSON.stringify(buildState_());   // tab yang tidak berubah diambil dari cache permintaan ini
-    try { if (txt.length < 95000) CacheService.getScriptCache().put('state2', txt, 21600); } catch (err) {}
+    const stNow = buildState_(), txt = JSON.stringify(stNow);   // tab yang tidak berubah diambil dari cache permintaan ini
+    stateCachePut_(txt, stNow.rev);
     return ContentService.createTextOutput('{"ok":true,"ver":"' + CODE_VER + '","state":' + txt + '}').setMimeType(ContentService.MimeType.JSON);
   } catch (err) {
     return json_({ ok: false, error: 'failed', message: String(err && err.message || err) });
@@ -423,7 +422,34 @@ function docFolder_(projectKode) {
 function getRev_() { return Number(PropertiesService.getScriptProperties().getProperty('rev') || 0); }
 function bumpRev_() {
   PropertiesService.getScriptProperties().setProperty('rev', String(getRev_() + 1));
-  try { CacheService.getScriptCache().remove('state2'); } catch (err) {}
+  try { CacheService.getScriptCache().removeAll(['state2', 'state3']); } catch (err) {}
+}
+
+/* Cache data untuk web: dikompres (gzip) supaya muat di batas 100 KB CacheService.
+   Sebelumnya data > 95 KB tidak pernah di-cache → setiap muat ulang membaca semua tab (lambat). */
+function stateCacheGet_() {
+  try {
+    const c = CacheService.getScriptCache(), meta = c.get('state3');
+    if (!meta) return null;
+    let b64 = '';
+    if (meta.indexOf('gz:') === 0) b64 = meta.slice(3);
+    else if (meta.indexOf('parts:') === 0) {
+      const n = Number(meta.slice(6)), keys = []; for (let i = 0; i < n; i++) keys.push('state3_' + i);
+      const got = c.getAll(keys); for (let i = 0; i < n; i++) { if (!got['state3_' + i]) return null; b64 += got['state3_' + i]; }
+    } else return null;
+    return Utilities.ungzip(Utilities.newBlob(Utilities.base64Decode(b64), 'application/x-gzip')).getDataAsString();
+  } catch (err) { return null; }
+}
+function stateCachePut_(txt, rev) {
+  try {
+    if (rev !== undefined && Number(rev) !== getRev_()) return;   // data sudah berubah lagi: jangan simpan yang lama
+    const c = CacheService.getScriptCache();
+    const b64 = Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(txt, 'application/json')).getBytes());
+    if (b64.length < 95000) { c.put('state3', 'gz:' + b64, 21600); return; }
+    const parts = {}, n = Math.ceil(b64.length / 90000);
+    for (let i = 0; i < n; i++) parts['state3_' + i] = b64.slice(i * 90000, (i + 1) * 90000);
+    c.putAll(parts, 21600); c.put('state3', 'parts:' + n, 21600);
+  } catch (err) {}
 }
 
 /**
