@@ -10,7 +10,7 @@
 #upPick .upk-b{border:0;background:#1A56DB;color:#fff;border-radius:999px;padding:12px 34px;font:700 15px/1 inherit;font-family:inherit;cursor:pointer;box-shadow:0 6px 16px rgba(26,86,219,.3)}
 #upPick .upk-b:focus-visible,#upPick .upk-x:focus-visible{outline:3px solid #DC3737;outline-offset:2px}
 @media (max-width:560px){#upPick{place-items:end center;padding:0}#upPick .upk{border-radius:20px 20px 0 0}}
-.rk-nm{margin:6px 0 0 4px;font-size:12px;line-height:1.55;color:var(--ink-2,#56565A)}.rk-nm .rk-vac{color:#C00000;font-weight:700}
+.rk-nm{display:flex;flex-wrap:wrap;gap:4px;max-width:520px}.rk-nm span{background:#F1F5F9;border-radius:99px;padding:2px 9px;font-size:12px;color:var(--ink,#29292C);white-space:nowrap}.rk-nm .rk-vac{background:#FEE2E2;color:#B91C1C;font-weight:700}
 </style><style id="css">
 /* Layout: white sidebar + lavender content; gradient KPI row, then 12-col card grid (charts, resumes, recruitment tables). Mirrors the KTA-TRA / KMB monitoring pages. */
 :root {
@@ -2149,9 +2149,9 @@ function rekapBlock(D) {
   const bar = (a, b) => `<div class="pg"><span class="tr"><i style="width:${pct(a, b)}%;${a < b ? '' : 'background:var(--good)'}"></i></span><b>${pct(a, b)}%</b></div>`;
   const sel = (a, b) => a - b === 0 ? '<span class="dd good">0</span>' : `<span class="dd crit">${a - b}</span>`;
   return `<div class="card" style="margin-bottom:18px"><div class="ch"><div><div class="eyebrow">Rekapitulasi</div><h2>Rekapitulasi MPP vs MPA per Jabatan</h2><p>MPP = Manpower Planning, MPA = Manpower Actual (posisi MPP yang sudah terisi nama). Otomatis dari MPP BUPR Ampah.</p></div><span class="pill">MPP ${tot.plan} • MPA ${tot.act}</span></div>
-  <div class="tw"><table class="t rk"><thead><tr><th>No</th><th>Jabatan</th><th class="n">MPP</th><th class="n">MPA</th><th class="n">Selisih</th><th>% Pemenuhan</th></tr></thead><tbody>
-  ${rows.map((r, i) => `<tr><td class="n">${i + 1}</td><td>${jabChip(r.jabatan)}${r.names.length || r.vac ? `<div class="rk-nm">${r.names.map((n) => `<div>${esc(n)}</div>`).join('')}${r.vac ? `<div class="rk-vac">${r.vac} Vacant</div>` : ''}</div>` : ''}</td><td class="n b">${r.plan}</td><td class="n">${r.act}</td><td class="n">${sel(r.act, r.plan)}</td><td>${bar(r.act, r.plan)}</td></tr>`).join('')}
-  </tbody><tfoot><tr><td></td><td class="b">Total</td><td class="n b">${tot.plan}</td><td class="n b">${tot.act}</td><td class="n b">${sel(tot.act, tot.plan)}</td><td>${bar(tot.act, tot.plan)}</td></tr></tfoot></table></div></div>`;
+  <div class="tw"><table class="t rk"><thead><tr><th>No</th><th>Jabatan</th><th>Nama (terisi)</th><th class="n">MPP</th><th class="n">MPA</th><th class="n">Selisih</th><th>% Pemenuhan</th></tr></thead><tbody>
+  ${rows.map((r, i) => `<tr><td class="n">${i + 1}</td><td>${jabChip(r.jabatan)}</td><td><div class="rk-nm">${r.names.map((n) => `<span>${esc(n)}</span>`).join('')}${r.vac ? `<span class="rk-vac">${r.vac} Vacant</span>` : ''}</div></td><td class="n b">${r.plan}</td><td class="n">${r.act}</td><td class="n">${sel(r.act, r.plan)}</td><td>${bar(r.act, r.plan)}</td></tr>`).join('')}
+  </tbody><tfoot><tr><td></td><td class="b">Total</td><td></td><td class="n b">${tot.plan}</td><td class="n b">${tot.act}</td><td class="n b">${sel(tot.act, tot.plan)}</td><td>${bar(tot.act, tot.plan)}</td></tr></tfoot></table></div></div>`;
 }
 
 function vacStats(D) {
