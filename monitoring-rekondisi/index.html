@@ -1736,7 +1736,7 @@ function repAct(uid,d){const L=D.laps.filter(x=>x.unitId===uid&&x.date===d&&!x.v
 const PO_K='rk-periode';const pOpt=()=>{try{return{tf:1,mol:1,part:1,ph:1,iss:1,log:0,...JSON.parse(localStorage.getItem(PO_K)||'{}')}}catch(_){return{tf:1,mol:1,part:1,ph:1,iss:1,log:0}}};
 function perRange(){const R=S.rep;const to=R.date||today();let fr=R.from||addDays(to,-2);if(fr>to)fr=to;if(dd(fr,to)>61)fr=addDays(to,-61);return[fr,to]}
 function perData(){const R=S.rep;const[fr,to]=perRange();const jid=R.js==='all'?null:R.js;const days=[];for(let d=fr;d<=to;d=addDays(d,1))days.push(d);
- const us=assigned().filter(u=>(!jid||u.jobsiteId===jid)&&(!R.units||R.units.includes(u.id))&&D.tf[u.id]).sort((a,b)=>a.code.localeCompare(b.code));const pre=addDays(fr,-1);
+ const us=assigned().filter(u=>(!jid||u.jobsiteId===jid)&&(!R.units||R.units.includes(u.id))&&D.tf[u.id]&&D.tf[u.id].start).sort((a,b)=>a.code.localeCompare(b.code));const pre=addDays(fr,-1);
  const U=us.map(u=>{const c0=unitCalc(u,pre),c1=unitCalc(u,to);if(c1.start&&c1.start>to)return{u,notStarted:true,c1};const cs=days.map(d=>unitCalc(u,d));
   const st=c1.cur.map((s,i)=>{const a0=+c0.act[i]||0,a1=+c1.act[i]||0;let fin=null;if(a0<100&&a1>=100){const k=cs.findIndex(c=>(+c.act[i]||0)>=100);fin=k>=0?days[k]:to}return{n:i+1,name:s.name,end:s.end,a0,a1,fin,late:fin&&s.end?dd(s.end,fin):0}});
   const rep=days.map(d=>dayRecs(u,d).filter(x=>x.lap));const ph=days.map(d=>[...new Set(dayRecs(u,d).filter(x=>!isFix(x)).flatMap(x=>x.photos||[]))]);
