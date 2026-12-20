@@ -1450,6 +1450,13 @@ function header(eyebrow, ttl, desc, extra) {
 const printBtn = () => `<button type="button" class="btn btn-g" id="printBtn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Print</button>`;
 const tag = (s) => { const c = s === 'LAYAK' || s === 'AKTIF' || s === 'TERJADWAL' || s === 'BARU' ? 'ok' : s === 'TIDAK LAYAK' || s === 'OUT' || s === 'MUSNAH' || s === 'JATUH TEMPO' ? 'no' : s === 'BELUM DIPERIKSA' || s === 'SEGERA' ? 'hd' : 'pr'; return `<span class="hs ${c}">${esc(s === 'OUT' ? 'KELUAR' : s)}</span>`; };
 const img = (t) => `<img class="apdimg" src="${esc((ART[t] || {}).img || genImg(t, '#64748B'))}" alt="${esc(tLabel(t))}" loading="lazy">`;
+// gudang bisa dipilih dari daftar atau diketik manual; nama baru otomatis jadi gudang baru
+const whInput = (id, val, name) => `<input id="${id}" name="${name || 'warehouse'}" list="${id}_dl" required autocomplete="off" maxlength="60" value="${esc(val || '')}" placeholder="Pilih atau ketik nama gudang" onfocus="this.select()"><datalist id="${id}_dl">${WH.map((w) => `<option value="${esc(w)}"></option>`).join('')}</datalist><small class="small">Pilih dari daftar, atau ketik nama gudang baru — otomatis ditambahkan ke daftar gudang.</small>`;
+function whPick(raw, n) {
+  const w = String(raw || '').trim().replace(/\s+/g, ' '); if (!w) return '';
+  const hit = WH.find((x) => x.toLowerCase() === w.toLowerCase()); if (hit) return hit;
+  n.warehouses = [...new Set([...arr(n.warehouses).length ? n.warehouses : WH, w])]; return w;
+}
 const whSel = (id, val, name, extra) => `<select id="${id}" name="${name || 'warehouse'}" ${extra || ''}>${WH.map((w) => `<option ${w === val ? 'selected' : ''}>${esc(w)}</option>`).join('')}</select>`;
 
 function render() {
@@ -1787,13 +1794,14 @@ function openingForm() {
   const has = S.state.stockIn.filter((x) => x.opening);
   const grid = TYPES.map((t) => { const vs = (VARIANTS[t] || []).length ? VARIANTS[t] : ['']; return `<div class="opgrp"><b>${esc(tLabel(t))}</b><div class="opvars">${vs.map((v) => `<label><span>${v ? esc(vText(t, v)) : 'Jumlah'}</span><input type="number" min="0" step="1" inputmode="numeric" placeholder="0" data-op="${esc(t)}|${esc(v)}"></label>`).join('')}</div></div>`; }).join('');
   modal(`${mh('Gudang', 'Input Stok Awal')}<div class="srcnote">Isi jumlah fisik yang ada di gudang saat mulai pencatatan. Ukuran yang dikosongkan tidak disimpan.${has.length ? ` <b>Sudah ada ${has.length} baris stok awal</b> — input ini akan menambah, bukan mengganti.` : ''}</div><form id="opForm"><div class="fgrid">
-    <div class="fld"><label for="op_d">Tanggal stok awal</label><input id="op_d" type="date" name="date" required value="${today()}"></div><div class="fld"><label for="op_w">Gudang</label>${whSel('op_w', ui.wh !== 'ALL' ? ui.wh : WH[0], 'location')}</div>
+    <div class="fld"><label for="op_d">Tanggal stok awal</label><input id="op_d" type="date" name="date" required value="${today()}"></div><div class="fld"><label for="op_w">Gudang</label>${whInput('op_w', ui.wh !== 'ALL' ? ui.wh : WH[0], 'location')}</div>
     <div class="fld"><label for="op_g">Kondisi</label><select id="op_g" name="grade"><option value="NEW">Barang baru</option><option value="REUSE">Bekas layak</option></select></div>
     <div class="fld"><label for="op_n">Keterangan</label><input id="op_n" name="note" value="Stok awal"></div></div>${grid}<p class="small" id="op_tot" style="margin:10px 0 0">Total 0 unit</p>${actions('Simpan Stok Awal')}</form>`);
   const tot = () => { $('op_tot').textContent = 'Total ' + [...$('opForm').querySelectorAll('[data-op]')].reduce((s, i) => s + Math.max(0, Math.floor(Number(i.value) || 0)), 0) + ' unit'; };
   $('opForm').addEventListener('input', tot);
   $('opForm').onsubmit = (e) => {
     e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)), n = structuredClone(S.state); let k = 0;
+    f.location = whPick(f.location, n); if (!f.location) { toast('Isi nama gudang.', true); return; }
     $('opForm').querySelectorAll('[data-op]').forEach((i) => { const q = Math.floor(Number(i.value) || 0); if (q < 1) return; const [t, v] = i.dataset.op.split('|'); n.stockIn.push({ id: uid(), date: f.date, type: t, grade: f.grade, variant: v, qty: q, location: f.location, note: f.note || 'Stok awal', opening: true }); k++; });
     if (!k) { toast('Isi minimal satu jumlah stok.', true); return; }
     persist(n, `Stok awal tersimpan (${k} ukuran).`);
@@ -1973,13 +1981,13 @@ function returnForm(rid, retId) {
 function stockForm(id, type) {
   if (!isOwner()) return; const x = S.state.stockIn.find((t) => t.id === id) || { date: today(), type: TYPES.includes(type) ? type : TYPES[0], grade: 'NEW', qty: 1, location: ui.wh !== 'ALL' ? ui.wh : WH[0], note: '', variant: '' };
   modal(`${mh('Gudang', id ? 'Edit Stok Masuk' : 'Tambah Stok Masuk')}<div class="srcnote">Hanya untuk barang di gudang. APD yang sudah dipakai karyawan dicatat lewat Catat APD Lama.</div><form id="sForm"><div class="fgrid">
-    <div class="fld"><label for="sf_d">Tanggal masuk</label><input id="sf_d" type="date" name="date" required value="${esc(x.date)}"></div><div class="fld"><label for="sf_w">Gudang</label>${whSel('sf_w', whOf(x.location), 'location')}</div>
+    <div class="fld"><label for="sf_d">Tanggal masuk</label><input id="sf_d" type="date" name="date" required value="${esc(x.date)}"></div><div class="fld"><label for="sf_w">Gudang</label>${whInput('sf_w', whOf(x.location), 'location')}</div>
     <div class="fld"><label for="sf_t">Jenis APD</label><select id="sf_t" name="type">${TYPES.map((t) => `<option value="${esc(t)}" ${x.type === t ? 'selected' : ''}>${esc(tLabel(t))}</option>`).join('')}</select></div><div id="sf_vw">${vSel(x.type, x.variant || (id ? 'BELUM DIISI' : ''), 'sf_v')}</div>
     <div class="fld"><label for="sf_g">Kondisi</label><select id="sf_g" name="grade"><option value="NEW" ${x.grade === 'NEW' ? 'selected' : ''}>Barang baru</option><option value="REUSE" ${x.grade === 'REUSE' ? 'selected' : ''}>Bekas layak (stok awal)</option></select></div>
     <div class="fld"><label for="sf_q">Jumlah</label><input id="sf_q" type="number" name="qty" min="1" step="1" required value="${x.qty}"></div>
     <div class="fld full"><label for="sf_n">Keterangan (no. PO / surat jalan / supplier)</label><input id="sf_n" name="note" value="${esc(x.note || '')}"></div></div>${actions(id ? 'Simpan Perubahan' : 'Simpan Stok Masuk')}</form>`);
   $('sf_t').onchange = () => { $('sf_vw').innerHTML = vSel($('sf_t').value, '', 'sf_v'); };
-  $('sForm').onsubmit = (e) => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); const v = { id: id || uid(), date: f.date, type: f.type, grade: f.grade, variant: f.variant, qty: Number(f.qty), location: f.location, note: f.note }; const n = structuredClone(S.state); if (id) n.stockIn[n.stockIn.findIndex((a) => a.id === id)] = v; else n.stockIn.push(v); persist(n, 'Stok masuk tersimpan.'); };
+  $('sForm').onsubmit = (e) => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); const n = structuredClone(S.state); const loc = whPick(f.location, n); if (!loc) { toast('Isi nama gudang.', true); return; } const v = { id: id || uid(), date: f.date, type: f.type, grade: f.grade, variant: f.variant, qty: Number(f.qty), location: loc, note: f.note }; if (id) n.stockIn[n.stockIn.findIndex((a) => a.id === id)] = v; else n.stockIn.push(v); persist(n, (WH.includes(loc) ? '' : 'Gudang baru ' + loc + ' ditambahkan. ') + 'Stok masuk tersimpan.'); };
 }
 function transferForm(t, req) {
   if (!isOwner()) return; if (WH.length < 2) { toast('Tambahkan minimal 2 gudang dulu di Pengaturan → Gudang.', true); return; }
