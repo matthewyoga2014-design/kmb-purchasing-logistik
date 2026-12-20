@@ -1834,7 +1834,8 @@ function pageDeleted() {
 
 // ---------- pengaturan ----------
 function usedType(c) { const s = S.state; return [...s.stockIn, ...s.receipts, ...s.adjust, ...s.transfers, ...s.requests, ...s.ga.docs.flatMap((d) => d.items)].some((x) => x.type === c); }
-function usedWh(w) { const s = S.state; return s.stockIn.some((x) => whOf(x.location) === w) || s.adjust.some((x) => whOf(x.location) === w) || s.transfers.some((x) => x.from === w || x.to === w) || s.receipts.some((x) => (x.source === 'NEW' || x.source === 'REUSE') && whOf(x.warehouse) === w) || s.returns.some((x) => x.warehouse === w); }
+function usedWh(w) { return usedWhIn(w, S.state); }
+function usedWhIn(w, s) { return s.stockIn.some((x) => whOf(x.location) === w) || s.adjust.some((x) => whOf(x.location) === w) || s.transfers.some((x) => x.from === w || x.to === w) || s.receipts.some((x) => (x.source === 'NEW' || x.source === 'REUSE') && whOf(x.warehouse) === w) || s.returns.some((x) => x.warehouse === w); }
 function pageSetting() {
   const role = `<div class="card s6"><div class="ch"><div><div class="eyebrow">Akses</div><h2>Pemilik, Editor & Pelihat</h2></div><span class="pill ${can() ? 'live' : ''}">${$('roleTag').textContent}</span></div>
     <div class="role"><b>Pemilik</b><span>${OWNER}. Mengatur semua data, stok & gudang, jenis APD, gambar, akses, link Pelihat, dan menyetujui permintaan APD.</span></div>
@@ -1987,7 +1988,11 @@ function stockForm(id, type) {
     <div class="fld"><label for="sf_q">Jumlah</label><input id="sf_q" type="number" name="qty" min="1" step="1" required value="${x.qty}"></div>
     <div class="fld full"><label for="sf_n">Keterangan (no. PO / surat jalan / supplier)</label><input id="sf_n" name="note" value="${esc(x.note || '')}"></div></div>${actions(id ? 'Simpan Perubahan' : 'Simpan Stok Masuk')}</form>`);
   $('sf_t').onchange = () => { $('sf_vw').innerHTML = vSel($('sf_t').value, '', 'sf_v'); };
-  $('sForm').onsubmit = (e) => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); const n = structuredClone(S.state); const loc = whPick(f.location, n); if (!loc) { toast('Isi nama gudang.', true); return; } const v = { id: id || uid(), date: f.date, type: f.type, grade: f.grade, variant: f.variant, qty: Number(f.qty), location: loc, note: f.note }; if (id) n.stockIn[n.stockIn.findIndex((a) => a.id === id)] = v; else n.stockIn.push(v); persist(n, (WH.includes(loc) ? '' : 'Gudang baru ' + loc + ' ditambahkan. ') + 'Stok masuk tersimpan.'); };
+  $('sForm').onsubmit = (e) => { e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); const n = structuredClone(S.state); const loc = whPick(f.location, n); if (!loc) { toast('Isi nama gudang.', true); return; } const v = { id: id || uid(), date: f.date, type: f.type, grade: f.grade, variant: f.variant, qty: Number(f.qty), location: loc, note: f.note }; if (id) n.stockIn[n.stockIn.findIndex((a) => a.id === id)] = v; else n.stockIn.push(v);
+    // gudang lama yang jadi kosong karena lokasi stok ini dipindah (mis. salah ketik) ikut dihapus dari daftar
+    const old = id ? whOf(x.location) : ''; let gone = '';
+    if (old && old !== loc && old !== WH[0] && !usedWhIn(old, n)) { n.warehouses = arr(n.warehouses).length ? n.warehouses.filter((w) => w !== old) : WH.filter((w) => w !== old); gone = old; }
+    persist(n, (WH.includes(loc) ? '' : 'Gudang baru ' + loc + ' ditambahkan. ') + (gone ? 'Gudang ' + gone + ' kosong, dihapus dari daftar. ' : '') + 'Stok masuk tersimpan.'); };
 }
 function transferForm(t, req) {
   if (!isOwner()) return; if (WH.length < 2) { toast('Tambahkan minimal 2 gudang dulu di Pengaturan → Gudang.', true); return; }
