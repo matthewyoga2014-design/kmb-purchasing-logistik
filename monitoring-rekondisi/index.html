@@ -2099,11 +2099,11 @@ function bastForm(id){const b=id?(D.basts||[]).find(x=>x.id===id):null;const ro=
  openModal((b?'BAST · '+(b.no||uName(b.unitId)):'Buat BAST baru'),`<form id="bsF" class="bsf">
   <div class="g3"><label class="f">Unit<select name="unit" ${b||ro?'disabled':''}>${(b&&!us.some(u=>u.id===b.unitId)?[unitOf(b.unitId)].filter(Boolean):[]).concat(us).map(u=>`<option value="${esc(u.id)}" ${u.id===u0?.id?'selected':''}>${esc(u.code)} · ${esc(jsName(u.jobsiteId))}</option>`).join('')}</select></label>
   <label class="f">No. BAST<input name="no" value="${esc(b?.no||'')}" placeholder="mis. 001/BAST/KMB/XII/2026" ${dis}></label>
-  <label class="f">Tanggal BAST<input type="date" name="date" value="${esc(b?.date||today())}" ${dis}></label></div>
+  <label class="f">Tanggal serah terima<input type="date" name="date" value="${esc(b?.date||today())}" ${dis}></label></div>
   <label class="f" style="margin-top:10px">Pekerjaan<input name="title" value="${esc(b?.title||(u0?'Rekondisi '+u0.type+' '+u0.code:''))}" ${dis}></label>
-  <label class="f" style="margin-top:10px">Diserahkan kepada<input name="kepada" value="${esc(b?.kepada||'')}" placeholder="mis. PT. TATA REJEKI BERKATIE" ${dis}><span class="h">Tampil di kop BAST.</span></label>
+  <div class="g2" style="margin-top:10px"><label class="f">Diserahkan oleh (pihak yang menyerahkan)<input name="dari" value="${esc(b?.dari||'')}" placeholder="${esc(u0?jsName(u0.jobsiteId):'')}" ${dis}><span class="h">Kosong = nama project/jobsite (${esc(u0?jsName(u0.jobsiteId):'-')}).</span></label><label class="f">Diterima oleh (pihak penerima)<input name="kepada" value="${esc(b?.kepada||'')}" placeholder="mis. PT. TATA REJEKI BERKATIE" ${dis}><span class="h">Wajib diisi agar jelas serah terimanya ke siapa.</span></label></div>
   <label class="f" style="margin-top:10px">Komponen yang diserahterimakan <span class="cm" style="font-weight:400">· otomatis dari data unit di Populasi (pabrikan, model, no. chasis); ubah hanya bila perlu</span><textarea name="komp" rows="5" ${dis}>${esc(b?.komp||bastKompDef(u0))}</textarea></label>
-  <div class="g2" style="margin-top:10px"><label class="f">Periode pengerjaan · mulai<input type="date" name="fr" value="${esc(b?.fr||c0?.start||'')}" ${dis}></label><label class="f">selesai / RFU<input type="date" name="to" value="${esc(b?.to||(u0?.doneDate)||'')}" ${dis}></label></div>
+  <div class="g2" style="margin-top:10px"><label class="f">Mulai pengerjaan<input type="date" name="fr" value="${esc(b?.fr||c0?.start||'')}" ${dis}></label><label class="f">Selesai pengerjaan (RFU)<input type="date" name="to" value="${esc(b?.to||(u0?.doneDate)||'')}" ${dis}><span class="h">Otomatis dari tanggal RFU unit bila sudah diverifikasi.</span></label></div>
   ${ro?'':`<details class="bswa" ${b?'':'open'} style="margin-top:14px"><summary><b>1. Tempel laporan dari WhatsApp</b> <span class="cm">(opsional, untuk keterangan foto)</span></summary>
    <p class="cm" style="margin:6px 0">Di WhatsApp: tekan lama pesan → pilih beberapa pesan → <b>Salin</b>, lalu tempel di sini. Tanggal & jam di depan pesan dibaca otomatis.</p>
    <textarea id="bsWa" rows="5" placeholder="[14/12/26 08.12] Budi: Install rubber mudguard RH/LH…">${esc(BE.waText)}</textarea>
@@ -2147,10 +2147,10 @@ function bastForm(id){const b=id?(D.basts||[]).find(x=>x.id===id):null;const ro=
    grid.before(pick);hydrate();pick.onclick=e=>{const k=e.target.closest('[data-pk]')?.dataset.pk;if(!k)return;if(k==='all')pick.querySelectorAll('input:not(:disabled)').forEach(c=>c.checked=true);if(k==='x')pick.remove();
     if(k==='ok'){const sel=[...pick.querySelectorAll('input:checked:not(:disabled)')];sel.forEach(c=>{const l=D.laps.find(x=>x.id===c.dataset.l);BE.rows.push({p:c.value,date:c.dataset.d,cap:lapTxt(l)})});pick.remove();draw();toast(sel.length+' foto ditambahkan')}}};
   F.querySelectorAll('[data-bsdl]').forEach(x=>x.onclick=()=>bastDl(BE.id,x.dataset.bsdl));
-  F.onsubmit=async e=>{e.preventDefault();const u=unitOf(F.unit.value);if(!BE.rows.length&&!confirm('Belum ada foto. Simpan tetap?'))return;
+  F.onsubmit=async e=>{e.preventDefault();const u=unitOf(F.unit.value);if(!F.kepada.value.trim()){toast('Isi dulu "Diterima oleh" (pihak penerima)','err');F.kepada.focus();return}if(F.fr.value&&F.to.value&&F.to.value<F.fr.value){toast('Tanggal selesai lebih awal dari tanggal mulai','err');F.to.focus();return}if(!BE.rows.length&&!confirm('Belum ada foto. Simpan tetap?'))return;
    const btn=F.querySelector('.mfoot .pr');btn.disabled=true;
    const ok=await guard(async()=>{const sg=[0,1,2].map(i=>[0,1,2].map(j=>F.querySelector(`[data-sg="${i}|${j}"]`).value.trim()));
-    const rec=()=>({kind:'bast',unitId:u.id,jobsiteId:u.jobsiteId,no:F.no.value.trim(),date:F.date.value,title:F.title.value.trim(),fr:F.fr.value,to:F.to.value,kepada:F.kepada.value.trim(),komp:F.komp.value.trim()===bastKompDef(u).trim()?'':F.komp.value.trim(),rows:BE.rows.filter(r=>r.p&&!r.file).map(r=>({p:r.p,date:r.date||'',cap:(r.cap||'').trim()})),wa:BE.waText,sg,updatedAt:new Date().toISOString(),updatedBy:S.uid||''});
+    const rec=()=>({kind:'bast',unitId:u.id,jobsiteId:u.jobsiteId,no:F.no.value.trim(),date:F.date.value,title:F.title.value.trim(),fr:F.fr.value,to:F.to.value,kepada:F.kepada.value.trim(),dari:F.dari.value.trim(),komp:F.komp.value.trim()===bastKompDef(u).trim()?'':F.komp.value.trim(),rows:BE.rows.filter(r=>r.p&&!r.file).map(r=>({p:r.p,date:r.date||'',cap:(r.cap||'').trim()})),wa:BE.waText,sg,updatedAt:new Date().toISOString(),updatedBy:S.uid||''});
     const persist=async()=>{const o=rec();if(BE.id)await upd('mols',BE.id,o);else{BE.id=gid('BAST');await put('mols',BE.id,{...o,at:o.updatedAt,by:S.uid||''})}};
     const nf=BE.rows.filter(r=>r.file);if(nf.length){await persist();}/* simpan dulu agar foto yang sudah terunggah tidak hilang bila halaman tertutup */
     let done=0,fail=0,since=0,saving=null;const lbl=()=>{btn.textContent=`Mengunggah foto ${done}/${nf.length}… (tersimpan bertahap)`};lbl();
@@ -2186,8 +2186,9 @@ function bastGroups(rows){const G=[];rows.forEach((r,i)=>{const c=(r.cap||'').tr
 /* ---- model dokumen BAST (sama untuk Excel / Word / PDF) ---- */
 function bastModel(b){const u=unitOf(b.unitId)||{code:'-',type:''};const rows=b.rows||[];
  const komp=bastKomp(b.komp||bastKompDef(unitOf(b.unitId))).filter(([k])=>!/^(NAMA KOMP|KODE UNIT)$/i.test(k));
- const half=[['No. BAST',b.no||'-'],['Tanggal',b.date?fd(b.date):'-'],['Unit',u.code+(u.type?' ('+u.type+')':'')],['Project / Jobsite',jsName(b.jobsiteId)],['Periode',(b.fr?fd(b.fr):'-')+' s/d '+(b.to?fd(b.to):'-')],['Jumlah foto',String(rows.length)],...komp.map(([k,v])=>[k?k.charAt(0)+k.slice(1).toLowerCase().replace(/\bno\b/,'No'):'',v])];
- const full=[...(b.kepada?[['Diserahkan kepada',b.kepada]]:[]),['Pekerjaan',b.title||'-']];
+ const to=b.to||u.doneDate||'';const lama=b.fr&&to&&to>=b.fr?(dd(b.fr,to)+1)+' hari':'-';
+ const half=[['No. BAST',b.no||'-'],['Tanggal serah terima',b.date?fd(b.date):'-'],['Unit',u.code+(u.type?' ('+u.type+')':'')],['Project / Jobsite',jsName(b.jobsiteId)],['Mulai pengerjaan',b.fr?fd(b.fr):'-'],['Selesai (RFU)',to?fd(to):'-'],['Lama pengerjaan',lama],['Jumlah foto',String(rows.length)],...komp.map(([k,v])=>[k?k.charAt(0)+k.slice(1).toLowerCase().replace(/\bno\b/,'No'):'',v])];
+ const full=[['Diserahkan oleh',b.dari||jsName(b.jobsiteId)],['Diterima oleh',b.kepada||'-'],['Pekerjaan',b.title||'-']];
  const caps=rows.map((r,i)=>`${i+1}. ${r.date?fd(r.date)+' - ':''}${(r.cap||'').trim()}`);
  const sg=(b.sg||[]).filter((g,i)=>i<2||(g[1]||'').trim());
  return{u,half,full,caps,sg,title:'BERITA ACARA SERAH TERIMA (BAST)',sub:'LAMPIRAN FOTO PENGERJAAN UNIT',file:`BAST_${u.code}_${(b.no||b.date||'').replace(/[\\/:*?"<>| ]+/g,'-')}`}}
@@ -2236,7 +2237,7 @@ async function bastDocx(b,imgs){const M=bastModel(b);const X=XE;const W=10466,CW
  const tbl=(cols,rows,bord)=>`<w:tbl><w:tblPr><w:tblW w:w="${W}" w:type="dxa"/><w:tblLayout w:type="fixed"/>${bord}<w:tblCellMar><w:left w:w="60" w:type="dxa"/><w:right w:w="60" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${cols.map(c=>`<w:gridCol w:w="${c}"/>`).join('')}</w:tblGrid>${rows.join('')}</w:tbl>`;
  const tc=(w,inner,span,va)=>`<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${span>1?`<w:gridSpan w:val="${span}"/>`:''}${va?`<w:vAlign w:val="${va}"/>`:''}</w:tcPr>${inner||'<w:p/>'}</w:tc>`;
  const rels=[];let body=par(run(M.title,{b:true,sz:30}),{jc:'center'})+par(run(M.sub,{b:true,sz:24,c:'475569'}),{jc:'center',after:160});
- const IW=[1700,3533,1700,3533];const ir=[];for(let k=0;k<M.half.length;k+=2){const a=M.half[k],c=M.half[k+1]||['',''];ir.push(`<w:tr>${tc(IW[0],par(run(a[0],{b:true})))}${tc(IW[1],par(run(': '+a[1])))}${tc(IW[2],par(run(c[0],{b:true})))}${tc(IW[3],par(run(c[0]?': '+c[1]:'')))}</w:tr>`)}
+ const IW=[2050,3183,2050,3183];const ir=[];for(let k=0;k<M.half.length;k+=2){const a=M.half[k],c=M.half[k+1]||['',''];ir.push(`<w:tr>${tc(IW[0],par(run(a[0],{b:true})))}${tc(IW[1],par(run(': '+a[1])))}${tc(IW[2],par(run(c[0],{b:true})))}${tc(IW[3],par(run(c[0]?': '+c[1]:'')))}</w:tr>`)}
  for(const[a,v]of M.full)ir.push(`<w:tr>${tc(IW[0],par(run(a,{b:true})))}${tc(W-IW[0],par(run(': '+v)),3)}</w:tr>`);
  body+=tbl(IW,ir,nob)+par('',{after:120});
  const bw=CWD-140,bh=Math.round(bw*0.75);const pr=[];
@@ -2290,7 +2291,7 @@ class MiniPdf{constructor(){this.K=72/25.4;this.W=210;this.H=297;this.pages=[];t
 async function bastPdf(b,imgs){const M=bastModel(b);const doc=new MiniPdf();
  const PW=210,PH=297,MG=12,CW=PW-2*MG,GAP=3,COL=(CW-3*GAP)/4,BOXH=COL*0.75,BOT=PH-14;let y=MG;const t=s=>String(s).replace(/[—–]/g,'-');
  doc.setFont('helvetica','bold');doc.setFontSize(14);doc.text(M.title,PW/2,y+4,{align:'center'});y+=9;doc.setFontSize(11);doc.setTextColor(71,85,105);doc.text(M.sub,PW/2,y+1,{align:'center'});doc.setTextColor(0);y+=8;
- doc.setFontSize(9);const LW=30,VW=CW/2-LW;
+ doc.setFontSize(9);const LW=35,VW=CW/2-LW;
  for(let k=0;k<M.half.length;k+=2){[M.half[k],M.half[k+1]].forEach((it,j)=>{if(!it)return;const x=MG+j*CW/2;doc.setFont('helvetica','bold');doc.text(t(it[0]),x,y);doc.setFont('helvetica','normal');doc.text(doc.splitTextToSize(': '+t(it[1]),VW-2)[0],x+LW,y)});y+=5}
  for(const[a,v]of M.full){doc.setFont('helvetica','bold');doc.text(t(a),MG,y);doc.setFont('helvetica','normal');const L=doc.splitTextToSize(': '+t(v),CW-LW);doc.text(L,MG+LW,y);y+=4.2*L.length+0.8}
  y+=3;doc.setDrawColor(148,163,184);doc.setLineWidth(0.2);doc.setFontSize(7.5);
@@ -2315,7 +2316,7 @@ Object.assign(A,{unitarch:()=>{const L=archUnits();openModal('Unit diarsipkan',L
  bastdel:async d=>{const b=(D.basts||[]).find(x=>x.id===d.id);if(!b||!confirm('Hapus BAST '+(b.no||uName(b.unitId))+'? Foto di Drive tidak ikut terhapus.'))return;if(await guard(()=>upd('mols',b.id,{archived:true,archivedAt:new Date().toISOString(),archivedBy:S.uid||''}))){log('Hapus BAST',b.unitId,uName(b.unitId)+' · '+(b.no||fd(b.date)));toast('BAST dihapus')}}});
 
 /* ============ versi baru: halaman lama di browser diberi tahu supaya dimuat ulang ============ */
-const APP_VER='20261224c';
+const APP_VER='20261224d';
 (()=>{let shown=false;const chk=async()=>{if(shown||document.hidden)return;try{const t=await(await fetch(location.pathname+'?vchk='+Date.now(),{cache:'no-store'})).text();const m=t.match(/const APP_VER='([^']+)'/);if(m&&m[1]!==APP_VER){shown=true;const d=document.createElement('div');d.className='verbar';d.innerHTML='<b>Versi baru web sudah tersedia.</b> Muat ulang supaya perbaikan terbaru terpakai (data tidak hilang).<button type="button">Muat ulang sekarang</button>';d.querySelector('button').onclick=()=>location.reload();document.body.append(d)}}catch(e){}};setTimeout(chk,20000);setInterval(chk,180000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)chk()})})();
 /* ============ boot ============ */
 try{const j=localStorage.getItem('rekon-js');if(j&&location.hash!=='#home'&&location.hash)setJs(j)}catch(e){}
