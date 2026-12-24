@@ -2146,14 +2146,15 @@ function bastForm(id){const b=id?(D.basts||[]).find(x=>x.id===id):null;const ro=
   $('#bsXls')&&($('#bsXls').onclick=()=>bastXls(BE.id));
   F.onsubmit=async e=>{e.preventDefault();const u=unitOf(F.unit.value);if(!BE.rows.length&&!confirm('Belum ada foto. Simpan tetap?'))return;
    const btn=F.querySelector('.mfoot .pr');btn.disabled=true;
-   const ok=await guard(async()=>{const nf=BE.rows.filter(r=>r.file);let done=0,fail=0;const lbl=()=>{btn.textContent=`Mengunggah foto ${done}/${nf.length}…`};lbl();
+   const ok=await guard(async()=>{const sg=[0,1,2].map(i=>[0,1,2].map(j=>F.querySelector(`[data-sg="${i}|${j}"]`).value.trim()));
+    const rec=()=>({kind:'bast',unitId:u.id,jobsiteId:u.jobsiteId,no:F.no.value.trim(),date:F.date.value,title:F.title.value.trim(),fr:F.fr.value,to:F.to.value,rows:BE.rows.filter(r=>r.p&&!r.file).map(r=>({p:r.p,date:r.date||'',cap:(r.cap||'').trim()})),wa:BE.waText,sg,updatedAt:new Date().toISOString(),updatedBy:S.uid||''});
+    const persist=async()=>{const o=rec();if(BE.id)await upd('mols',BE.id,o);else{BE.id=gid('BAST');await put('mols',BE.id,{...o,at:o.updatedAt,by:S.uid||''})}};
+    const nf=BE.rows.filter(r=>r.file);if(nf.length){await persist();}/* simpan dulu agar foto yang sudah terunggah tidak hilang bila halaman tertutup */
+    let done=0,fail=0,since=0,saving=null;const lbl=()=>{btn.textContent=`Mengunggah foto ${done}/${nf.length}… (tersimpan bertahap)`};lbl();
     const upOne=async f=>{if(S.assets?.signedUrl){const res=await S.assets.upload(await shrink(f),[u.code,'BAST']);return'gd:'+res.id}const ids=await uploadPhotos({files:[f]},u.code+'_BAST');lbl();return ids[0]};
-    const one=async r=>{try{const id=await Promise.race([upOne(r.file),new Promise((_,no)=>setTimeout(()=>no(new Error('timeout')),120000))]);if(id){r.p=id;delete r.file}else fail++}catch(e){fail++}done++;lbl()};
+    const one=async r=>{try{const id=await Promise.race([upOne(r.file),new Promise((_,no)=>setTimeout(()=>no(new Error('timeout')),120000))]);if(id){r.p=id;delete r.file;if(++since>=8&&!saving){since=0;saving=persist().catch(()=>{}).finally(()=>saving=null)}}else fail++}catch(e){fail++}done++;lbl()};
     let qi=0;const worker=async()=>{while(qi<nf.length)await one(nf[qi++])};await Promise.all([worker(),worker(),worker(),worker()]);
-    if(fail){draw();throw new Error(fail+' dari '+nf.length+' foto gagal diunggah. Klik Simpan lagi untuk mencoba ulang — foto yang sudah terunggah tidak diulang.')}btn.textContent='Menyimpan…';
-    const sg=[0,1,2].map(i=>[0,1,2].map(j=>F.querySelector(`[data-sg="${i}|${j}"]`).value.trim()));
-    const o={kind:'bast',unitId:u.id,jobsiteId:u.jobsiteId,no:F.no.value.trim(),date:F.date.value,title:F.title.value.trim(),fr:F.fr.value,to:F.to.value,rows:BE.rows.map(r=>({p:r.p,date:r.date||'',cap:r.cap.trim()})),wa:BE.waText,sg,updatedAt:new Date().toISOString(),updatedBy:S.uid||''};
-    if(BE.id)await upd('mols',BE.id,o);else{BE.id=gid('BAST');await put('mols',BE.id,{...o,at:o.updatedAt,by:S.uid||''})}
+    if(saving)await saving;if(fail){await persist().catch(()=>{});draw();throw new Error(fail+' dari '+nf.length+' foto gagal diunggah (foto lain sudah tersimpan). Klik Simpan lagi untuk mencoba ulang — foto yang sudah terunggah tidak diulang.')}btn.textContent='Menyimpan…';const isNew=!BE.id&&!b;await persist();const o=rec();
     log(b?'Edit BAST':'Tambah BAST',u.id,u.code+' · '+(o.no||fd(o.date))+' · '+o.rows.length+' foto')});
    btn.disabled=false;btn.textContent=b?'Simpan perubahan':'Simpan BAST';if(ok){toast('BAST '+u.code+' tersimpan');closeModal()}}},true)}
 const lapTxt=l=>{if(!l)return'';const j=(l.jobs||[]).map(x=>x.desc).filter(Boolean);return(j.length?j.join('; '):String(l.notes||l.report||'')).replace(/\s*\(continue\)/gi,'').trim()};
