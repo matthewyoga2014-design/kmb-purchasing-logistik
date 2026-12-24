@@ -2146,8 +2146,11 @@ function bastForm(id){const b=id?(D.basts||[]).find(x=>x.id===id):null;const ro=
   $('#bsXls')&&($('#bsXls').onclick=()=>bastXls(BE.id));
   F.onsubmit=async e=>{e.preventDefault();const u=unitOf(F.unit.value);if(!BE.rows.length&&!confirm('Belum ada foto. Simpan tetap?'))return;
    const btn=F.querySelector('.mfoot .pr');btn.disabled=true;
-   const ok=await guard(async()=>{const nf=BE.rows.filter(r=>r.file);let k=0;for(const r of nf){btn.textContent=`Mengunggah foto ${++k}/${nf.length}…`;const ids=await uploadPhotos({files:[r.file]},u.code+'_BAST');if(ids[0]){r.p=ids[0];delete r.file}}
-    if(BE.rows.some(r=>r.file))throw new Error('Sebagian foto gagal diunggah, coba simpan lagi');btn.textContent='Menyimpan…';
+   const ok=await guard(async()=>{const nf=BE.rows.filter(r=>r.file);let done=0,fail=0;const lbl=()=>{btn.textContent=`Mengunggah foto ${done}/${nf.length}…`};lbl();
+    const upOne=async f=>{if(S.assets?.signedUrl){const res=await S.assets.upload(await shrink(f),[u.code,'BAST']);return'gd:'+res.id}const ids=await uploadPhotos({files:[f]},u.code+'_BAST');lbl();return ids[0]};
+    const one=async r=>{try{const id=await Promise.race([upOne(r.file),new Promise((_,no)=>setTimeout(()=>no(new Error('timeout')),120000))]);if(id){r.p=id;delete r.file}else fail++}catch(e){fail++}done++;lbl()};
+    let qi=0;const worker=async()=>{while(qi<nf.length)await one(nf[qi++])};await Promise.all([worker(),worker(),worker(),worker()]);
+    if(fail){draw();throw new Error(fail+' dari '+nf.length+' foto gagal diunggah. Klik Simpan lagi untuk mencoba ulang — foto yang sudah terunggah tidak diulang.')}btn.textContent='Menyimpan…';
     const sg=[0,1,2].map(i=>[0,1,2].map(j=>F.querySelector(`[data-sg="${i}|${j}"]`).value.trim()));
     const o={kind:'bast',unitId:u.id,jobsiteId:u.jobsiteId,no:F.no.value.trim(),date:F.date.value,title:F.title.value.trim(),fr:F.fr.value,to:F.to.value,rows:BE.rows.map(r=>({p:r.p,date:r.date||'',cap:r.cap.trim()})),wa:BE.waText,sg,updatedAt:new Date().toISOString(),updatedBy:S.uid||''};
     if(BE.id)await upd('mols',BE.id,o);else{BE.id=gid('BAST');await put('mols',BE.id,{...o,at:o.updatedAt,by:S.uid||''})}
