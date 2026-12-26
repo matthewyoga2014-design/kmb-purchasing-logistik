@@ -710,10 +710,11 @@ function stFull(x){[...x.options].forEach(op=>{if(op.dataset.f)op.textContent=op
 const stShortAll=r=>(r||document).querySelectorAll('select[data-i=stage]').forEach(stShort);
 ['mousedown','focusin','keydown'].forEach(ev=>document.addEventListener(ev,e=>{const x=e.target.closest?.('select[data-i=stage]');if(x&&!(ev==='keydown'&&e.key==='Tab'))stFull(x)},true));
 ['change','focusout'].forEach(ev=>document.addEventListener(ev,e=>{const x=e.target.closest?.('select[data-i=stage]');if(x)setTimeout(()=>stShort(x),0);if(ev==='change'&&e.target.closest?.('select.same'))setTimeout(()=>stShortAll(e.target.closest('table')),0)}));
-function itaFit(t){t.style.height='auto';t.style.height=(t.scrollHeight+2)+'px'}
+function itaFit(t){const L=t.value.length,p=+(t.dataset.len||0);t.dataset.len=L;if(L<p){t.style.height='auto';t.style.height=(t.scrollHeight+2)+'px'}else if(t.scrollHeight>t.clientHeight+1)t.style.height=(t.scrollHeight+2)+'px'}
 document.addEventListener('input',e=>{if(e.target.classList?.contains('ita'))itaFit(e.target)});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList?.contains('ita'))e.preventDefault()});
-new MutationObserver(()=>{document.querySelectorAll('textarea.ita:not([data-fit])').forEach(t=>{if(!t.offsetParent)return;t.dataset.fit=1;itaFit(t)})}).observe(document.body,{childList:true,subtree:true});
+let itaQ=0;const itaRun=()=>{itaQ=0;const L=[...document.querySelectorAll('textarea.ita:not([data-fit])')].filter(t=>t.value);if(!L.length)return;const vis=L.filter(t=>t.getClientRects().length);const h=vis.map(t=>t.scrollHeight>t.clientHeight+1?t.scrollHeight+2:0);vis.forEach((t,i)=>{t.dataset.fit=1;t.dataset.len=t.value.length;if(h[i])t.style.height=h[i]+'px'})};
+new MutationObserver(()=>{if(!itaQ)itaQ=requestAnimationFrame(itaRun)}).observe(document.body,{childList:true,subtree:true});
 const SAME_Q={stage:'[data-i=stage],[data-mk=istage]',proc:'[data-i=proc],[data-mk=iproc]',st:'[data-i=st],[data-mk=ist]'};
 const sameSel=k=>`<select class="same" data-same="${k}" title="Samakan semua item" aria-label="Samakan semua item"><option value="">Samakan semua…</option>${k==='proc'?'<option value="HO">Ke HO</option><option value="Toko">Toko terdekat</option>':k==='st'?MOLS.map(x=>`<option value="${x}">${stL(x)}</option>`).join(''):''}</select>`;
 function molSumm(root){const e=root&&root.querySelector('.msum');if(!e)return;const ps=[...root.querySelectorAll(SAME_Q.proc)].map(x=>x.value),ss=[...root.querySelectorAll(SAME_Q.st)].map(x=>x.value);const d=deriveSt(ss.map(st=>({st})));const done=ss.filter(x=>DONE_ST.includes(x)).length;e.innerHTML=`<div><small class="cm">Pengadaan</small><b>${procSumTxt(ps)}</b></div><div><small class="cm">Status MOL (otomatis dari status item)</small><b><span class="stchip" data-v="${esc(d)}">${stL(d)}</span>${ss.length>1?` <span class="cm" style="font-weight:400;font-size:12.5px">${done} dari ${ss.length} item selesai</span>`:''}</b></div>`}
@@ -2409,7 +2410,7 @@ Object.assign(A,{sumf:d=>{const cf={...(S.pf.cf||{})};const L=cf[d.k]?[...cf[d.k
  bastdel:async d=>{const b=(D.basts||[]).find(x=>x.id===d.id);if(!b||!confirm('Hapus BAST '+(b.no||uName(b.unitId))+'? Foto di Drive tidak ikut terhapus.'))return;if(await guard(()=>upd('mols',b.id,{archived:true,archivedAt:new Date().toISOString(),archivedBy:S.uid||''}))){log('Hapus BAST',b.unitId,uName(b.unitId)+' · '+(b.no||fd(b.date)));toast('BAST dihapus')}}});
 
 /* ============ versi baru: halaman lama di browser diberi tahu supaya dimuat ulang ============ */
-const APP_VER='20261226d';
+const APP_VER='20261226e';
 (()=>{let shown=false;const chk=async()=>{if(shown||document.hidden)return;try{const t=await(await fetch(location.pathname+'?vchk='+Date.now(),{cache:'no-store'})).text();const m=t.match(/const APP_VER='([^']+)'/);if(m&&m[1]!==APP_VER){shown=true;const d=document.createElement('div');d.className='verbar';d.innerHTML='<b>Versi baru web sudah tersedia.</b> Muat ulang supaya perbaikan terbaru terpakai (data tidak hilang).<button type="button">Muat ulang sekarang</button>';d.querySelector('button').onclick=()=>location.reload();document.body.append(d)}}catch(e){}};setTimeout(chk,20000);setInterval(chk,180000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)chk()})})();
 /* ============ boot ============ */
 try{const j=localStorage.getItem('rekon-js');if(j&&location.hash!=='#home'&&location.hash)setJs(j)}catch(e){}
