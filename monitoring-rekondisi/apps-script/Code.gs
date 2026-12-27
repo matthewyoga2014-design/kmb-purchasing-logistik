@@ -10,7 +10,8 @@
  *     rekondisi-data.json             ← jobsite, unit, timeframe, update aktual, permasalahan, MOL
  *     rekondisi-logs.json             ← log aktivitas (dipisah supaya file data tetap kecil; ditarik saat dibuka)
  *     rekondisi-arsip.json            ← data harian unit selesai yang diarsipkan Pemilik (ditarik lagi saat 'Buka arsip')
- *     Dokumentasi/<Kode unit>/<Jenis>/… ← foto dokumentasi
+ *     Update Daily – Monitoring Rekondisi (Google Sheet) ← 1 baris per laporan harian, terisi otomatis
+ *     Dokumentasi/<Vendor>/<Kode unit>/Update Daily/<tgl Shift n>/ · MOL/ · BAST/ · Permasalahan/ ← foto
  *     Dokumentasi/Arsip Upload Excel/   ← salinan file Excel yang diupload
  *
  * Keamanan: setiap permintaan membawa token login Supabase (akun yang sama dengan Portal Manpower).
@@ -26,12 +27,14 @@ var DATA_NAME = 'rekondisi-data.json';
 var LOG_NAME = 'rekondisi-logs.json';
 var ARCH_NAME = 'rekondisi-arsip.json';
 var ARCH_COLS = ['updates', 'mols', 'issues'];
+var SHEET_NAME = 'Update Daily – Monitoring Rekondisi';
+var SHEET_HEAD = ['Tanggal', 'Shift', 'Vendor', 'Unit', 'Jenis', 'Progress sebelum (%)', 'Progress sesudah (%)', 'Tahapan berubah', 'Laporan pekerjaan', 'Manpower', 'Nama manpower', 'Kendala', 'Jumlah foto', 'Folder foto', 'Status', 'Dilaporkan oleh', 'Waktu input', 'ID laporan'];
 var FILES_NAME = 'Dokumentasi';
 var COLS = ['jobsites', 'units', 'tf', 'updates', 'issues', 'mols', 'categories', 'roles', 'templates', 'settings', 'drive', 'logs'];
 var MAX_BYTES = 20 * 1024 * 1024;
 
 function doGet() {
-  return out_({ ok: true, app: 'rekondisi', guestAccess: true, version: '20261227-arch1', time: new Date().toISOString() });
+  return out_({ ok: true, app: 'rekondisi', guestAccess: true, version: '20261227-drive1', time: new Date().toISOString() });
 }
 
 function doPost(e) {
@@ -98,6 +101,11 @@ function doPost(e) {
 
     if (!canWrite) return out_({ ok: false, code: 'readonly', error: 'Mode lihat: hanya Pemilik/Editor yang bisa mengubah data.' });
 
+    if (op === 'tidyDrive') {
+      if (role !== 'owner') throw new Error('Hanya Pemilik');
+      return out_(tidyDrive_());
+    }
+
     if (op === 'archive' || op === 'unarchive') {
       if (role !== 'owner') throw new Error('Hanya Pemilik yang bisa mengarsipkan unit');
       var uid = String(req.unitId || '');
@@ -140,6 +148,7 @@ function doPost(e) {
       var mOpen = role === 'owner' ? true : editorCan_('master', 'e', req.token);
       // req.ops = [{t:'put'|'del', col, id, data}]
       var allOps = req.ops || [];
+      var lapIds = allOps.filter(function (o) { return o && o.col === 'updates' && (o.t === 'del' || (o.data || {}).lap); }).map(function (o) { return String(o.id); });
       var logOps = allOps.filter(function (o) { return o && o.col === 'logs'; });
       var dataOps = allOps.filter(function (o) { return !(o && o.col === 'logs'); });
       return withLock_(function () {
@@ -165,6 +174,7 @@ function doPost(e) {
         st.rev = st.rev + 1;
         st.data._meta = { rev: st.rev, at: new Date().toISOString(), by: who.email };
         writeState_(st);
+        if (lapIds.length) { try { syncSheet_(lapIds, st.data); } catch (e) {} }
         return out_({ ok: true, rev: st.rev });
       });
     }
@@ -407,7 +417,8 @@ function shareUnitFolder_(code) {
   for (var em in cfg) if (cfg[em] && cfg[em].length) { any = true; break; }
   if (!any) return;
   js = unitJs_(code);
-  var f = child_(child_(root_(), FILES_NAME), code.replace(/[\\/]+/g, '-').slice(0, 120));
+  var v = vendorOf_(code);
+  var f = v ? child_(child_(root_(), FILES_NAME), v) : unitFolder_(code);
   for (var e2 in cfg) if (cfg[e2] && cfg[e2].indexOf(js) >= 0) addViewer_(f, e2);
 }
 function mergeDup_(parent) {
@@ -426,9 +437,10 @@ function driveShare_(members) {
   var docs = child_(root_(), FILES_NAME), old = shareCfg_(), cfg = {}, out = { ok: true, shared: [], failed: [] };
   members.forEach(function (m) { var em = String(m.email || '').trim().toLowerCase(); if (em && em !== OWNER) cfg[em] = m.js && m.js.length ? m.js : null; });
   try { out.merged = mergeDup_(docs); } catch (e) { out.mergeError = String(e); }
-  var units = readState_().data.units || {}, folders = {};
+  var sd = readState_().data, units = sd.units || {}, folders = {};
   var it = docs.getFolders(); while (it.hasNext()) { var f = it.next(); folders[f.getName()] = f; }
   var jsOf = {}; for (var k in units) jsOf[String(units[k].code || '')] = units[k].jobsiteId || '';
+  for (var jk in (sd.jobsites || {})) if (sd.jobsites[jk] && sd.jobsites[jk].name) jsOf[clean_(sd.jobsites[jk].name)] = jk;
   // cabut yang dihapus / berubah
   for (var oe in old) {
     if (!(oe in cfg) || JSON.stringify(old[oe]) !== JSON.stringify(cfg[oe])) {
@@ -460,13 +472,77 @@ function child_(parent, name) {
   var it = parent.getFoldersByName(name);
   return it.hasNext() ? it.next() : parent.createFolder(name);
 }
+function clean_(d) { return String(d || '').replace(/[\\/]+/g, '-').trim().slice(0, 120); }
+/* Dokumentasi/<Vendor>/<Kode unit>/<Jenis>/…  (Jenis: Update Daily/<tgl Shift n>, MOL, BAST, Permasalahan) */
+function vendorOf_(code, data) {
+  data = data || readState_().data;
+  var u = null; for (var k in (data.units || {})) if (String(data.units[k].code || '') === code) { u = data.units[k]; break; }
+  if (!u) return '';
+  var j = u.jobsiteId && (data.jobsites || {})[u.jobsiteId];
+  return clean_(j && j.name ? j.name : (u.vendorPrev || 'Lainnya'));
+}
+function kindPath_(name) {
+  if (/^\d{4}-\d{2}-\d{2}/.test(name)) return ['Update Daily', name];
+  if (/^masalah$/i.test(name) || /^permasalahan$/i.test(name)) return ['Permasalahan'];
+  return [name];
+}
+function unitFolder_(code, data) {
+  var v = vendorOf_(code, data);
+  var docs = child_(root_(), FILES_NAME);
+  return v ? child_(child_(docs, v), clean_(code)) : child_(docs, clean_(code));
+}
 function pathFolder_(dirs) {
-  var f = child_(root_(), FILES_NAME);
-  dirs.forEach(function (d) {
-    var n = String(d || '').replace(/[\\/]+/g, '-').trim();
-    if (n) f = child_(f, n.slice(0, 120));
-  });
+  var docs = child_(root_(), FILES_NAME);
+  var first = clean_(dirs[0]);
+  var f, rest;
+  var sd = first ? readState_().data : null;
+  if (first && vendorOf_(first, sd)) { f = unitFolder_(first, sd); rest = []; dirs.slice(1).forEach(function (d, i) { var n = clean_(d); if (!n) return; (i === 0 ? kindPath_(n) : [n]).forEach(function (x) { rest.push(x); }); }); }
+  else { f = docs; rest = dirs.map(clean_).filter(Boolean); }
+  rest.forEach(function (n) { f = child_(f, n); });
   return f;
+}
+function moveInto_(folder, dest) {
+  var it = dest.getFoldersByName(folder.getName());
+  if (!it.hasNext()) { folder.moveTo(dest); return; }
+  var keep = it.next();
+  var fi = folder.getFiles(); while (fi.hasNext()) fi.next().moveTo(keep);
+  var fo = folder.getFolders(); while (fo.hasNext()) moveInto_(fo.next(), keep);
+  folder.setTrashed(true);
+}
+/** Rapikan folder foto lama ke susunan Vendor › Unit › Jenis, lalu susun ulang Google Sheet Update Daily. */
+function tidyDrive_() {
+  var docs = child_(root_(), FILES_NAME), data = readState_().data, out = { ok: true, moved: 0, units: [] };
+  var codes = {}; for (var k in (data.units || {})) { var c = String(data.units[k].code || ''); if (c) codes[clean_(c)] = vendorOf_(c, data); }
+  var vendors = {}; for (var c2 in codes) if (codes[c2]) vendors[codes[c2]] = true;
+  // 1) folder unit di mana pun (langsung di Dokumentasi atau di folder vendor lain) → Dokumentasi/<Vendor>/<Unit>
+  var list = [];
+  var it = docs.getFolders(); while (it.hasNext()) { var f = it.next(), n = f.getName(); if (codes[n] !== undefined) list.push(f); else if (vendors[n] || n === 'Lainnya') { var it2 = f.getFolders(); while (it2.hasNext()) { var g = it2.next(); if (codes[g.getName()] !== undefined) list.push(g); } } }
+  list.forEach(function (f) {
+    var n = f.getName(), v = codes[n];
+    if (!v) return;
+    var dest = child_(docs, v), par = f.getParents(), pid = par.hasNext() ? par.next().getId() : '';
+    if (pid !== dest.getId()) { moveInto_(f, dest); out.moved++; }
+  });
+  // 2) di dalam tiap unit: folder tanggal → Update Daily/, Masalah → Permasalahan/
+  for (var cd in codes) {
+    var v2 = codes[cd]; if (!v2) continue;
+    var vi = docs.getFoldersByName(v2); if (!vi.hasNext()) continue;
+    var ui = vi.next().getFoldersByName(cd); if (!ui.hasNext()) continue;
+    var uf = ui.next(), sub = uf.getFolders(), moves = [];
+    while (sub.hasNext()) { var s1 = sub.next(), nm = s1.getName(); if (/^\d{4}-\d{2}-\d{2}/.test(nm) || /^masalah$/i.test(nm)) moves.push(s1); }
+    moves.forEach(function (s1) {
+      if (/^masalah$/i.test(s1.getName())) {
+        var pi = uf.getFoldersByName('Permasalahan');
+        if (pi.hasNext()) { var keep = pi.next(); var fi = s1.getFiles(); while (fi.hasNext()) fi.next().moveTo(keep); var fo = s1.getFolders(); while (fo.hasNext()) moveInto_(fo.next(), keep); s1.setTrashed(true); }
+        else s1.setName('Permasalahan');
+      } else moveInto_(s1, child_(uf, 'Update Daily'));
+      out.moved++;
+    });
+    mergeDup_(uf);
+    out.units.push(v2 + '/' + cd);
+  }
+  try { out.sheet = rebuildSheet_(data); } catch (e) { out.sheetError = String(e && e.message || e); }
+  return out;
 }
 function isInside_(file) {
   var rootId = root_().getId();
@@ -530,6 +606,83 @@ function migrateLogs_(st) {
   st.data.logs = {};
   return true;
 }
+/* ---------- Google Sheet Update Daily (otomatis) ---------- */
+function sheet_() {
+  var p = PropertiesService.getScriptProperties(), id = p.getProperty('sheetId'), ss = null;
+  if (id) { try { var fl = DriveApp.getFileById(id); if (!fl.isTrashed()) ss = SpreadsheetApp.openById(id); } catch (e) { ss = null; } }
+  if (!ss) {
+    ss = SpreadsheetApp.create(SHEET_NAME);
+    try { DriveApp.getFileById(ss.getId()).moveTo(root_()); } catch (e) {}
+    p.setProperty('sheetId', ss.getId());
+  }
+  var sh = ss.getSheets()[0];
+  if (sh.getName() !== 'Update Daily') sh.setName('Update Daily');
+  if (sh.getLastRow() < 1 || String(sh.getRange(1, 1).getValue()) !== SHEET_HEAD[0]) {
+    sh.getRange(1, 1, 1, SHEET_HEAD.length).setValues([SHEET_HEAD]).setFontWeight('bold').setBackground('#f1f5f9');
+    sh.setFrozenRows(1);
+    [95, 50, 90, 95, 60, 80, 80, 260, 420, 70, 220, 220, 60, 110, 90, 160, 140, 120].forEach(function (w, i) { sh.setColumnWidth(i + 1, w); });
+    sh.getRange('H:L').setWrap(true);
+    sh.getRange('A:Q').setVerticalAlignment('top');
+  }
+  return sh;
+}
+function folderLink_(photos, cache) {
+  var p = (photos || []).map(function (x) { return String(x || '').replace(/^gd:/, ''); }).filter(Boolean)[0];
+  if (!p) return '';
+  if (cache && cache[p] !== undefined) return cache[p];
+  var url = '';
+  try { var ps = DriveApp.getFileById(p).getParents(); if (ps.hasNext()) url = ps.next().getUrl(); } catch (e) { url = ''; }
+  if (cache) cache[p] = url;
+  return url;
+}
+function lapRow_(id, x, data, cache) {
+  var u = (data.units || {})[x.unitId] || {}, j = (data.jobsites || {})[x.jobsiteId || u.jobsiteId] || {};
+  var ch = (x.changes || []).map(function (c) { return (Number(c.stage) + 1) + '. ' + (c.name || '') + ' ' + Math.round(c.from || 0) + '→' + Math.round(c.to || 0) + '%'; }).join('\n');
+  var link = folderLink_(x.photos, cache);
+  var r1 = function (v) { return v === '' || v == null || isNaN(Number(v)) ? '' : Math.round(Number(v) * 10) / 10; };
+  return [x.date || '', Number(x.shift) || '', j.name || u.vendorPrev || '', u.code || '', u.type || '', r1(x.before), r1(x.after), ch, String(x.notes || ''), x.manpower || '', (x.mpNames || []).join(', '), String(x.kendala || ''), (x.photos || []).length || '',
+    link, x.void ? 'Dihapus' : (x.verified ? 'Terverifikasi' : 'Menunggu verifikasi'), String(x.by || ''), x.at ? Utilities.formatDate(new Date(x.at), 'Asia/Jakarta', 'yyyy-MM-dd HH:mm') : '', id];
+}
+function sortSheet_(sh) { var n = sh.getLastRow(); if (n > 2) sh.getRange(2, 1, n - 1, SHEET_HEAD.length).sort([{ column: 1, ascending: false }, { column: 2, ascending: true }, { column: 4, ascending: true }]); }
+/** Tambah / perbarui baris laporan yang baru disimpan. */
+function syncSheet_(ids, data) {
+  var sh = sheet_(), n = sh.getLastRow(), col = SHEET_HEAD.length, rows = {};
+  if (n > 1) sh.getRange(2, col, n - 1, 1).getValues().forEach(function (v, i) { rows[String(v[0])] = i + 2; });
+  var cache = {}, add = [], del = [];
+  ids.forEach(function (id) {
+    var x = (data.updates || {})[id];
+    if (!x || !x.lap) { if (rows[id]) del.push(rows[id]); return; }
+    var row = lapRow_(id, x, data, cache);
+    if (rows[id]) sh.getRange(rows[id], 1, 1, col).setValues([row]); else add.push(row);
+  });
+  del.sort(function (a, b) { return b - a; }).forEach(function (r) { sh.deleteRow(r); });
+  if (add.length) sh.getRange(sh.getLastRow() + 1, 1, add.length, col).setValues(add);
+  sortSheet_(sh);
+}
+/** Susun ulang seluruh isi sheet dari data utama + arsip (laporan lama hasil upload Excel ikut, dikelompokkan per unit·tanggal·shift). */
+function rebuildSheet_(data) {
+  var sh = sheet_(), col = SHEET_HEAD.length, cache = {}, rows = [];
+  var srcs = [data.updates || {}], ar = readArch_();
+  for (var uid in ar) srcs.push(((ar[uid] || {}).data || {}).updates || {});
+  srcs.forEach(function (ups) {
+    var old = {};
+    for (var id in ups) {
+      var x = ups[id] || {};
+      if (x.lap) { if (!x.void) rows.push(lapRow_(id, x, data, cache)); continue; }
+      if (x.lapId || x.void || !x.notes) continue;
+      var key = x.unitId + '|' + x.date + '|' + x.shift, g = old[key] || (old[key] = { lap: true, unitId: x.unitId, jobsiteId: x.jobsiteId, date: x.date, shift: x.shift, notes: x.notes, kendala: x.kendala || '', photos: [], changes: [], verified: x.verified, by: x.by, at: x.at, manpower: x.manpower || '' });
+      (x.photos || []).forEach(function (p) { g.photos.push(p); });
+      g.changes.push({ stage: x.stage, name: '', from: 0, to: Number(x.pctVerified != null ? x.pctVerified : x.pct) || 0 });
+    }
+    for (var k in old) rows.push(lapRow_('L|' + k, old[k], data, cache));
+  });
+  var n = sh.getLastRow();
+  if (n > 1) sh.getRange(2, 1, n - 1, col).clearContent();
+  if (rows.length) sh.getRange(2, 1, rows.length, col).setValues(rows);
+  sortSheet_(sh);
+  return { rows: rows.length, url: sh.getParent().getUrl() };
+}
+
 /* ---------- arsip unit selesai ---------- */
 function archFile_() {
   var p = PropertiesService.getScriptProperties();
@@ -556,6 +709,7 @@ function out_(o) {
 function setup() {
   var f = dataFile_();
   logFile_();
+  Logger.log('Sheet: ' + sheet_().getParent().getUrl());
   Logger.log('Folder: ' + root_().getUrl());
   Logger.log('Data: ' + f.getUrl());
 }
