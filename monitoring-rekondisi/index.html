@@ -346,7 +346,7 @@ const rid=()=>{const a=crypto.getRandomValues(new Uint8Array(10));return"r"+[...
 async function call(op,body){
   const tok=GUEST?undefined:(await SB.auth.getSession()).data.session?.access_token;const url=gasUrl();
   if(!url)throw new Error("Alamat Apps Script belum diisi");
-  const ctl=new AbortController();const tm=setTimeout(()=>ctl.abort(),op==="upload"||op==="download"?180000:45000);
+  const ctl=new AbortController();const tm=setTimeout(()=>ctl.abort(),op==="tidyDrive"?360000:op==="upload"||op==="download"?180000:45000);
   try{const r=await fetch(url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({op,token:tok,...(GUEST?{share:GUEST}:{}),...body}),redirect:"follow",signal:ctl.signal});
     if(!r.ok)throw new Error("Server tidak menjawab (HTTP "+r.status+")");
     let j;try{j=await r.json()}catch(e){throw new Error("Respons Apps Script bukan JSON. Periksa deployment Web App (Execute as: Me, Who has access: Anyone).")}
@@ -2430,7 +2430,7 @@ Object.assign(A,{tidydrive:async()=>{if(!confirm('Rapikan folder Google Drive?\n
  bastdel:async d=>{const b=(D.basts||[]).find(x=>x.id===d.id);if(!b||!confirm('Hapus BAST '+(b.no||uName(b.unitId))+'? Foto di Drive tidak ikut terhapus.'))return;if(await guard(()=>upd('mols',b.id,{archived:true,archivedAt:new Date().toISOString(),archivedBy:S.uid||''}))){log('Hapus BAST',b.unitId,uName(b.unitId)+' · '+(b.no||fd(b.date)));toast('BAST dihapus')}}});
 
 /* ============ versi baru: halaman lama di browser diberi tahu supaya dimuat ulang ============ */
-const APP_VER='20261227h';
+const APP_VER='20261227i';
 (()=>{let shown=false;const chk=async()=>{if(shown||document.hidden)return;try{const t=await(await fetch(location.pathname+'?vchk='+Date.now(),{cache:'no-store'})).text();const m=t.match(/const APP_VER='([^']+)'/);if(m&&m[1]!==APP_VER){shown=true;const d=document.createElement('div');d.className='verbar';d.innerHTML='<b>Versi baru web sudah tersedia.</b> Muat ulang supaya perbaikan terbaru terpakai (data tidak hilang).<button type="button">Muat ulang sekarang</button>';d.querySelector('button').onclick=()=>location.reload();document.body.append(d)}}catch(e){}};setTimeout(chk,20000);setInterval(chk,180000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)chk()})})();
 /* ============ boot ============ */
 try{const j=localStorage.getItem('rekon-js');if(j&&location.hash!=='#home'&&location.hash)setJs(j)}catch(e){}
