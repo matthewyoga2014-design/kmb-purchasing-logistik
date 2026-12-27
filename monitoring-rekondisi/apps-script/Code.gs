@@ -7,7 +7,8 @@
  *
  * Isi Drive (dibuat otomatis saat pertama dipakai):
  *   Web Monitoring Rekondisi/
- *     rekondisi-data.json             ← jobsite, unit, timeframe, update aktual, permasalahan, MOL, log
+ *     rekondisi-data.json             ← jobsite, unit, timeframe, update aktual, permasalahan, MOL
+ *     rekondisi-logs.json             ← log aktivitas (dipisah supaya file data tetap kecil; ditarik saat dibuka)
  *     Dokumentasi/<Kode unit>/<Jenis>/… ← foto dokumentasi
  *     Dokumentasi/Arsip Upload Excel/   ← salinan file Excel yang diupload
  *
@@ -21,12 +22,13 @@ var SUPABASE_URL = 'https://yoviojbfyvgpllxisjvy.supabase.co';
 var SUPABASE_KEY = 'sb_publishable_I26enb2Kz8iF4WFdH8vixA_8kek-kM9';
 var ROOT_NAME = 'Web Monitoring Rekondisi';
 var DATA_NAME = 'rekondisi-data.json';
+var LOG_NAME = 'rekondisi-logs.json';
 var FILES_NAME = 'Dokumentasi';
 var COLS = ['jobsites', 'units', 'tf', 'updates', 'issues', 'mols', 'categories', 'roles', 'templates', 'settings', 'drive', 'logs'];
 var MAX_BYTES = 20 * 1024 * 1024;
 
 function doGet() {
-  return out_({ ok: true, app: 'rekondisi', guestAccess: true, version: '20261129-fast2', time: new Date().toISOString() });
+  return out_({ ok: true, app: 'rekondisi', guestAccess: true, version: '20261227-logs1', time: new Date().toISOString() });
 }
 
 function doPost(e) {
@@ -48,9 +50,22 @@ function doPost(e) {
       var pr = Number(PropertiesService.getScriptProperties().getProperty('rev') || 0);
       if (req.rev && pr && Number(req.rev) === pr) return out_({ ok: true, rev: pr, same: true });
       var st = readState_();
+      // log lama di file data dipindah sekali ke rekondisi-logs.json
+      if (Object.keys(st.data.logs || {}).length) st = withLock_(function () { var s2 = readState_(); if (migrateLogs_(s2)) { s2.rev = s2.rev + 1; s2.data._meta = { rev: s2.rev, at: new Date().toISOString(), by: 'pindah-log' }; writeState_(s2); } return s2; });
       if (scope) return out_({ ok: true, rev: st.rev, data: filterState_(st.data, scope) });
       if (req.rev && Number(req.rev) === st.rev) return out_({ ok: true, rev: st.rev, same: true });
       return out_({ ok: true, rev: st.rev, data: st.data });
+    }
+
+    if (op === 'logs') {
+      // log aktivitas: terbaru dulu, sebagian saja (limit), sisanya lewat 'before'
+      var la = readLogs_();
+      if (scope) la = filterLogs_(la, readState_().data, scope);
+      la.sort(function (a, b) { return String(b.at || '').localeCompare(String(a.at || '')); });
+      var total = la.length;
+      if (req.before) la = la.filter(function (x) { return String(x.at || '') < String(req.before); });
+      var lim = Math.max(1, Math.min(Number(req.limit) || 50, 3000));
+      return out_({ ok: true, logs: la.slice(0, lim), more: la.length > lim, total: total });
     }
 
     if (op === 'download') {
@@ -85,9 +100,22 @@ function doPost(e) {
       var tfOpen = role === 'owner' ? true : editorCan_('timeframe', 'e', req.token);
       var mOpen = role === 'owner' ? true : editorCan_('master', 'e', req.token);
       // req.ops = [{t:'put'|'del', col, id, data}]
+      var allOps = req.ops || [];
+      var logOps = allOps.filter(function (o) { return o && o.col === 'logs'; });
+      var dataOps = allOps.filter(function (o) { return !(o && o.col === 'logs'); });
       return withLock_(function () {
+        if (logOps.length) {
+          var la = readLogs_();
+          logOps.forEach(function (o) {
+            if (o.t === 'put') { var x = o.data || {}; x.id = String(o.id); la = la.filter(function (y) { return y.id !== x.id; }); la.push(x); }
+            else if (o.t === 'del') la = la.filter(function (y) { return y.id !== String(o.id); });
+          });
+          writeLogs_(la);
+        }
+        if (!dataOps.length) return out_({ ok: true, rev: Number(PropertiesService.getScriptProperties().getProperty('rev') || 0), logsOnly: true });
         var st = readState_();
-        (req.ops || []).forEach(function (o) {
+        migrateLogs_(st);
+        dataOps.forEach(function (o) {
           if (COLS.indexOf(o.col) < 0) throw new Error('Koleksi tidak dikenal: ' + o.col);
           if (scope) checkScope_(st.data, scope, o);
           if (role !== 'owner') checkTfLock_(st.data, o, tfOpen, mOpen);
@@ -237,6 +265,12 @@ function filterState_(data, A) {
     out.logs = lg;
   }
   return out;
+}
+function filterLogs_(list, data, A) {
+  var codes = [];
+  Object.keys(data.units || {}).forEach(function (id) { var u = data.units[id] || {}; if (A[u.jobsiteId] && u.code) codes.push(String(u.code)); });
+  Object.keys(data.jobsites || {}).forEach(function (id) { var j = data.jobsites[id] || {}; if (A[id] && j.name) codes.push(String(j.name)); });
+  return list.filter(function (x) { var t = (x.ref || '') + ' ' + (x.detail || ''); for (var i = 0; i < codes.length; i++) if (t.indexOf(codes[i]) >= 0) return true; return false; });
 }
 function checkScope_(data, A, o) {
   var deny = function () { throw new Error('Akses Anda dibatasi ke project tertentu; perubahan ini tidak diizinkan.'); };
@@ -430,6 +464,33 @@ function writeState_(st) {
   dataFile_().setContent(JSON.stringify(st.data));
   PropertiesService.getScriptProperties().setProperty('rev', String(st.rev));
 }
+/* ---------- log aktivitas di file terpisah ---------- */
+function logFile_() {
+  var p = PropertiesService.getScriptProperties();
+  var id = p.getProperty('logId');
+  if (id) { try { var f = DriveApp.getFileById(id); if (!f.isTrashed()) return f; } catch (e) {} }
+  var root = root_();
+  var it = root.getFilesByName(LOG_NAME);
+  var file = it.hasNext() ? it.next() : root.createFile(LOG_NAME, '[]', 'application/json');
+  p.setProperty('logId', file.getId());
+  return file;
+}
+function readLogs_() {
+  try { var a = JSON.parse(logFile_().getBlob().getDataAsString('UTF-8') || '[]'); return Object.prototype.toString.call(a) === '[object Array]' ? a : []; } catch (e) { return []; }
+}
+function writeLogs_(a) { logFile_().setContent(JSON.stringify(a)); }
+/** Pindahkan log yang masih ada di file data ke file log. Dipanggil di dalam kunci. */
+function migrateLogs_(st) {
+  var L = st.data.logs || {}, ks = Object.keys(L);
+  if (!ks.length) return false;
+  var a = readLogs_(), have = {};
+  a.forEach(function (x) { have[x.id] = true; });
+  ks.forEach(function (k) { if (!have[k]) { var x = L[k] || {}; x.id = k; a.push(x); } });
+  a.sort(function (x, y) { return String(x.at || '').localeCompare(String(y.at || '')); });
+  writeLogs_(a);
+  st.data.logs = {};
+  return true;
+}
 function withLock_(fn) {
   var lock = LockService.getScriptLock();
   lock.waitLock(25000);
@@ -442,6 +503,7 @@ function out_(o) {
 /** Jalankan sekali dari editor Apps Script untuk memberi izin Drive & membuat folder "Web Monitoring Rekondisi". */
 function setup() {
   var f = dataFile_();
+  logFile_();
   Logger.log('Folder: ' + root_().getUrl());
   Logger.log('Data: ' + f.getUrl());
 }
