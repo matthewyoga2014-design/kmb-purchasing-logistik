@@ -9,6 +9,7 @@
  *   Web Monitoring Rekondisi/
  *     rekondisi-data.json             ← jobsite, unit, timeframe, update aktual, permasalahan, MOL
  *     rekondisi-logs.json             ← log aktivitas (dipisah supaya file data tetap kecil; ditarik saat dibuka)
+ *     rekondisi-arsip.json            ← data harian unit selesai yang diarsipkan Pemilik (ditarik lagi saat 'Buka arsip')
  *     Dokumentasi/<Kode unit>/<Jenis>/… ← foto dokumentasi
  *     Dokumentasi/Arsip Upload Excel/   ← salinan file Excel yang diupload
  *
@@ -23,12 +24,14 @@ var SUPABASE_KEY = 'sb_publishable_I26enb2Kz8iF4WFdH8vixA_8kek-kM9';
 var ROOT_NAME = 'Web Monitoring Rekondisi';
 var DATA_NAME = 'rekondisi-data.json';
 var LOG_NAME = 'rekondisi-logs.json';
+var ARCH_NAME = 'rekondisi-arsip.json';
+var ARCH_COLS = ['updates', 'mols', 'issues'];
 var FILES_NAME = 'Dokumentasi';
 var COLS = ['jobsites', 'units', 'tf', 'updates', 'issues', 'mols', 'categories', 'roles', 'templates', 'settings', 'drive', 'logs'];
 var MAX_BYTES = 20 * 1024 * 1024;
 
 function doGet() {
-  return out_({ ok: true, app: 'rekondisi', guestAccess: true, version: '20261227-logs1', time: new Date().toISOString() });
+  return out_({ ok: true, app: 'rekondisi', guestAccess: true, version: '20261227-arch1', time: new Date().toISOString() });
 }
 
 function doPost(e) {
@@ -94,6 +97,42 @@ function doPost(e) {
     }
 
     if (!canWrite) return out_({ ok: false, code: 'readonly', error: 'Mode lihat: hanya Pemilik/Editor yang bisa mengubah data.' });
+
+    if (op === 'archive' || op === 'unarchive') {
+      if (role !== 'owner') throw new Error('Hanya Pemilik yang bisa mengarsipkan unit');
+      var uid = String(req.unitId || '');
+      return withLock_(function () {
+        var st = readState_();
+        var u = (st.data.units || {})[uid];
+        if (!u) throw new Error('Unit tidak ditemukan');
+        var ar = readArch_();
+        if (op === 'archive') {
+          if (!u.doneVerified) throw new Error('Hanya unit yang sudah diverifikasi selesai (RFU) yang bisa diarsipkan');
+          var box = ar[uid] || { data: {} }, n = {};
+          ARCH_COLS.forEach(function (c) {
+            var src = st.data[c] || {}, dst = box.data[c] || (box.data[c] = {}); n[c] = 0;
+            Object.keys(src).forEach(function (id) { if ((src[id] || {}).unitId === uid) { dst[id] = src[id]; delete src[id]; } });
+            n[c] = Object.keys(dst).length;
+          });
+          n.basts = Object.keys(box.data.mols || {}).filter(function (id) { return (box.data.mols[id] || {}).kind === 'bast'; }).length;
+          box.at = new Date().toISOString(); box.by = who.email;
+          ar[uid] = box; writeArch_(ar);
+          u.arch = { at: box.at, by: who.email, n: n };
+        } else {
+          var bx = ar[uid];
+          if (bx) {
+            ARCH_COLS.forEach(function (c) { var d = (bx.data || {})[c] || {}, dst = st.data[c] || (st.data[c] = {}); Object.keys(d).forEach(function (id) { if (!dst[id]) dst[id] = d[id]; }); });
+            delete ar[uid]; writeArch_(ar);
+          }
+          delete u.arch;
+        }
+        migrateLogs_(st);
+        st.rev = st.rev + 1;
+        st.data._meta = { rev: st.rev, at: new Date().toISOString(), by: who.email };
+        writeState_(st);
+        return out_({ ok: true, rev: st.rev });
+      });
+    }
 
     if (op === 'write') {
       // Editor hanya boleh mengubah susunan/jadwal timeframe bila Pemilik mencentang Timeframe → Ubah untuk editor.
@@ -491,6 +530,19 @@ function migrateLogs_(st) {
   st.data.logs = {};
   return true;
 }
+/* ---------- arsip unit selesai ---------- */
+function archFile_() {
+  var p = PropertiesService.getScriptProperties();
+  var id = p.getProperty('archId');
+  if (id) { try { var f = DriveApp.getFileById(id); if (!f.isTrashed()) return f; } catch (e) {} }
+  var root = root_();
+  var it = root.getFilesByName(ARCH_NAME);
+  var file = it.hasNext() ? it.next() : root.createFile(ARCH_NAME, '{}', 'application/json');
+  p.setProperty('archId', file.getId());
+  return file;
+}
+function readArch_() { try { var o = JSON.parse(archFile_().getBlob().getDataAsString('UTF-8') || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
+function writeArch_(o) { archFile_().setContent(JSON.stringify(o)); }
 function withLock_(fn) {
   var lock = LockService.getScriptLock();
   lock.waitLock(25000);
